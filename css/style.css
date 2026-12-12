@@ -223,3 +223,4 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 800; color: var(--primary); pointer-events: none; }
 .lostic { font-size: 44px; line-height: 1; margin-bottom: 6px; }
 .lostlist { text-align: left; font-size: 14px; line-height: 1.7; margin: 8px auto; padding-left: 20px; max-width: 340px; }
+.ver { font-size: 11px; color: var(--muted); font-weight: 600; margin-left: 4px; }

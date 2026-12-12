@@ -6,14 +6,22 @@
   <title>핑퐁로봇 웹 코딩</title>
   <meta name="description" content="설치 없이 브라우저에서 핑퐁로봇을 블록코딩으로 조종하는 웹 플랫폼 (USB 동글·블루투스)">
   <link rel="manifest" href="manifest.json">
+  <script>
+    // 새 버전이 올라오면 저장된 옛 화면 대신 새 화면으로 자동으로 바꿈 (깃허브 페이지는 10분까지 옛 파일을 보여줄 수 있음)
+    window.PP_VERSION = '10';
+    document.addEventListener('DOMContentLoaded', () => { const t = document.getElementById('verTag'); if (t) t.textContent = 'v' + window.PP_VERSION; });
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
+      if (j.v !== window.PP_VERSION && !location.search.includes('r=' + j.v)) location.replace(location.pathname + '?r=' + j.v + location.hash);
+    }).catch(() => {});
+  </script>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=8">
+  <link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <img src="img/icon.svg" alt="" class="logo">
-      <span>핑퐁로봇 <b>웹 코딩</b></span>
+      <span>핑퐁로봇 <b>웹 코딩</b> <small id="verTag" class="ver"></small></span>
     </div>
 
     <div class="group">
@@ -205,9 +213,9 @@
   <script src="lib/blockly/javascript_compressed.js"></script>
   <script src="lib/blockly/python_compressed.js"></script>
   <script src="lib/blockly/msg/ko.js"></script>
-  <script src="js/pingpong.js?v=8"></script>
-  <script src="js/show.js?v=8"></script>
-  <script src="js/blocks.js?v=8"></script>
-  <script src="js/app.js?v=8"></script>
+  <script src="js/pingpong.js?v=10"></script>
+  <script src="js/show.js?v=10"></script>
+  <script src="js/blocks.js?v=10"></script>
+  <script src="js/app.js?v=10"></script>
 </body>
 </html>
