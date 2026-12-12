@@ -73,4 +73,4 @@ js/app.js         화면 동작 (연결, 실행, 리모컨, 센서, 저장)
 lib/blockly/      Blockly 11.2.2
 ```
 
-GitHub Pages(Settings → Pages → main / root)로 배포하면 `https://아이디.github.io/pingpong-web/` 주소로 바로 수업에 쓸 수 있습니다.
+접속 주소: **https://my757600-creator.github.io/pingpong-web/**
