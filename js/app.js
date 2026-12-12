@@ -447,6 +447,12 @@
         try { PPShow.unlockAudio(); } catch (e) {}
         if (!needBot()) return;
         let silent = false;
+        if (!(await PPShow.hasMusic(id)) && PPShow.classKey()) {
+          const cur0 = $(`#appDanceBtns [data-song="${id}"]`) || b;
+          cur0.classList.add('busy');
+          await PPShow.ensureClassMusic();
+          await renderAppSongs();
+        }
         if (!(await PPShow.hasMusic(id))) {
           const choice = await askMusic(so);
           if (choice === 'cancel') return;
@@ -509,6 +515,13 @@
     await renderAppSongs();
   }
   renderAppSongs();
+  // 수업 링크로 들어왔으면 음악을 미리 받아 둠 (버튼 누를 때 바로 나오도록)
+  (async () => {
+    if (!PPShow.classKey()) return;
+    const have = await Promise.all(Object.keys(PPShow.APP_SONGS).map(k => PPShow.hasMusic(k)));
+    if (have.every(Boolean)) return;
+    if (await PPShow.ensureClassMusic()) renderAppSongs();
+  })();
 
   // 학생용 묶음 파일 만들기
   $('#btnExportMusic').onclick = async () => {

@@ -7,7 +7,7 @@
   <meta name="description" content="설치 없이 브라우저에서 핑퐁로봇을 블록코딩으로 조종하는 웹 플랫폼 (USB 동글·블루투스)">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=6">
+  <link rel="stylesheet" href="css/style.css?v=7">
 </head>
 <body>
   <header class="topbar">
@@ -96,7 +96,7 @@
           <button class="btn small ghost" id="btnExportMusic" title="넣은 음악 3곡을 파일 하나로 저장 → 패들렛에 올려 학생에게 나눠주기">📦 학생용 묶음 파일 만들기</button>
           <input type="file" id="musicInput" accept="audio/*,video/mp4,.mp4,.m4a,.mp3,.ppmusic" multiple hidden>
         </div>
-        <p class="hint">학생 노트북: 선생님이 나눠준 <b>핑퐁군무음악.ppmusic</b> 파일을 [음악 파일 넣기]로 열거나 이 화면에 끌어다 놓으면 3곡이 한 번에 들어가요. (한 번만 하면 계속 저장돼요)</p>
+        <p class="hint">선생님이 패들렛에 올린 <b>수업 링크</b>로 들어오면 음악이 자동으로 들어가서, 군무 버튼만 누르면 바로 음악과 함께 춤춰요.</p>
         <h4>기본 음악</h4>
         <div id="danceBtns" class="showlist"></div>
         <label class="check strong"><input type="checkbox" id="chkSync"> 다 같이 시작 <span class="hint inline">— 시계의 10초 정각에 맞춰 시작해서 여러 대가 함께 군무를 춰요</span></label>
@@ -211,9 +211,9 @@
   <script src="lib/blockly/javascript_compressed.js"></script>
   <script src="lib/blockly/python_compressed.js"></script>
   <script src="lib/blockly/msg/ko.js"></script>
-  <script src="js/pingpong.js?v=6"></script>
-  <script src="js/show.js?v=6"></script>
-  <script src="js/blocks.js?v=6"></script>
-  <script src="js/app.js?v=6"></script>
+  <script src="js/pingpong.js?v=7"></script>
+  <script src="js/show.js?v=7"></script>
+  <script src="js/blocks.js?v=7"></script>
+  <script src="js/app.js?v=7"></script>
 </body>
 </html>

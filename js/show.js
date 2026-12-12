@@ -405,6 +405,36 @@
     return new Blob([head, js, ...parts], { type: 'application/octet-stream' });
   }
 
+  /* ---------- 수업 링크로 음악 자동 받기 ----------
+   * music/dance.bin 은 잠긴(암호화된) 음악 묶음. 열쇠는 선생님이 나눠주는 수업 링크(#k=...)에만 있음.
+   * 링크로 한 번 들어오면 열쇠를 이 노트북에 기억 → 군무 버튼을 누르면 음악을 받아 바로 재생 */
+  const KEY_LS = 'pingpong-web-classkey';
+  function readKeyFromURL() {
+    const m = /[#&]k=([A-Za-z0-9_-]{20,})/.exec(location.hash);
+    if (!m) return;
+    try { localStorage.setItem(KEY_LS, m[1]); } catch (e) {}
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  readKeyFromURL();
+  const classKey = () => { try { return localStorage.getItem(KEY_LS) || ''; } catch (e) { return ''; } };
+  async function loadClassMusic() {
+    const k = classKey();
+    if (!k) return false;
+    const res = await fetch('music/dance.bin', { cache: 'force-cache' });
+    if (!res.ok) throw new Error('음악을 받지 못했어요');
+    const all = new Uint8Array(await res.arrayBuffer());
+    const raw = Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)), c => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, key, all.slice(12));
+    await importBundle(new File([plain], 'class.ppmusic'));
+    return true;
+  }
+  let classLoading = null;
+  function ensureClassMusic() {
+    if (!classLoading) classLoading = loadClassMusic().catch(() => { classLoading = null; return false; });
+    return classLoading;
+  }
+
   /* ---------- 군무 안무: 마디 세기에 따라 동작 고르기 ---------- */
   MOVE.Z = [-100, 100];
   const PATTERNS = {
@@ -417,7 +447,8 @@
   PingPong.prototype.danceApp = async function (id, o = {}) {
     const song = APP_SONGS[id];
     const B = song.beats;
-    const rec = o.silent ? null : await dbGet(id);
+    let rec = o.silent ? null : await dbGet(id);
+    if (!rec && !o.silent && classKey()) { await ensureClassMusic(); rec = await dbGet(id); }
     if (!rec && !o.silent) this._emit('nomusic', { id, name: song.name });
     const ctx = audio();
     let buf = null;
@@ -487,5 +518,5 @@
     }
   };
 
-  window.PPShow = { SHAPES, SONGS, APP_SONGS, unlockAudio: audio, hasMusic: async (id) => !!(await dbGet(id)), stopMusic: () => stopMusic(), addMusicFiles, saveMusic, exportBundle, musicInfo: dbGet, deleteMusic: dbDel };
+  window.PPShow = { SHAPES, SONGS, APP_SONGS, unlockAudio: audio, hasMusic: async (id) => !!(await dbGet(id)), classKey, ensureClassMusic, stopMusic: () => stopMusic(), addMusicFiles, saveMusic, exportBundle, musicInfo: dbGet, deleteMusic: dbDel };
 })();
