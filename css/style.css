@@ -219,3 +219,5 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .dancebtn .mstate.no { color: var(--muted); }
 .dancebtn .mfile { margin-left: auto; font-size: 11px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 7px; background: #fff; cursor: pointer; white-space: nowrap; }
 .dancebtn .mfile:hover { border-color: var(--primary); }
+.drophint { position: fixed; inset: 12px; border: 4px dashed var(--primary); border-radius: 20px; background: #fff7f0e6; z-index: 3000;
+  display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 800; color: var(--primary); pointer-events: none; }

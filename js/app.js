@@ -430,6 +430,9 @@
   musicInput.onchange = async () => {
     const files = [...musicInput.files];
     musicInput.value = '';
+    await takeMusic(files);
+  };
+  async function takeMusic(files) {
     if (!files.length) return;
     try {
       PPShow.unlockAudio();
@@ -442,9 +445,38 @@
         if (r.fail.length) toast(`어느 곡인지 모르는 파일: ${r.fail.join(', ')} — 곡 옆 [파일 넣기]로 골라 주세요`, true);
       }
     } catch (e) { toast('음악 파일을 읽지 못했어요: ' + e.message, true); }
+    pickFor = null;
     renderAppSongs();
-  };
+  }
   renderAppSongs();
+
+  // 학생용 묶음 파일 만들기
+  $('#btnExportMusic').onclick = async () => {
+    try {
+      const blob = await PPShow.exportBundle();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '핑퐁군무음악.ppmusic';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast('핑퐁군무음악.ppmusic 를 저장했어요. 패들렛에 올려 학생들에게 나눠주세요');
+    } catch (e) { toast(e.message, true); }
+  };
+
+  // 화면에 음악 파일 끌어다 놓기
+  let dragDepth = 0;
+  const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; dragDepth++; $('#dropHint').classList.remove('hidden'); });
+  window.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; $('#dropHint').classList.add('hidden'); } });
+  window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); dragDepth = 0; $('#dropHint').classList.add('hidden');
+    const files = [...e.dataTransfer.files].filter(f => /\.(ppmusic|mp3|m4a|mp4|wav|ogg|aac)$/i.test(f.name) || /^(audio|video)\//.test(f.type));
+    if (!files.length) return toast('음악 파일(.ppmusic, mp3, mp4)만 넣을 수 있어요', true);
+    pickFor = null;
+    takeMusic(files);
+  });
 
   $('#btnShowStop').onclick = stop;
   buildShow();

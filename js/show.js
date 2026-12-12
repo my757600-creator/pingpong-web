@@ -349,6 +349,7 @@
   async function addMusicFiles(files) {
     const done = [], fail = [], used = new Set();
     for (const f of files) {
+      if (await isBundle(f)) { try { done.push(...await importBundle(f)); } catch (e) { fail.push(f.name); } continue; }
       let a;
       try { a = await analyzeFile(f); } catch (e) { fail.push(f.name); continue; }
       const n = f.name.toLowerCase();
@@ -364,6 +365,44 @@
       done.push(APP_SONGS[id].ko);
     }
     return { done, fail };
+  }
+
+  /* ---------- 음악 묶음 파일 (.ppmusic): 3곡을 파일 하나로 → 패들렛 등으로 학생에게 나눠주기 ----------
+   * 형식: "PPMUSIC1"(8바이트) + JSON 길이(uint32 LE) + JSON {songs:[{id,name,type,size}]} + 파일 내용 차례로 */
+  const MAGIC = 'PPMUSIC1';
+  async function isBundle(file) {
+    if (/\.ppmusic$/i.test(file.name)) return true;
+    const h = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    return String.fromCharCode(...h) === MAGIC;
+  }
+  async function importBundle(file) {
+    const buf = await file.arrayBuffer();
+    const dv = new DataView(buf);
+    if (String.fromCharCode(...new Uint8Array(buf, 0, 8)) !== MAGIC) throw new Error('핑퐁 음악 묶음 파일이 아니에요');
+    const jl = dv.getUint32(8, true);
+    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, jl)));
+    let at = 12 + jl;
+    const done = [];
+    for (const sg of meta.songs) {
+      const blob = new Blob([buf.slice(at, at + sg.size)], { type: sg.type || 'audio/mp4' });
+      at += sg.size;
+      if (!APP_SONGS[sg.id]) continue;
+      await saveMusic(sg.id, new File([blob], sg.name || sg.id + '.m4a', { type: blob.type }));
+      done.push(APP_SONGS[sg.id].ko);
+    }
+    return done;
+  }
+  async function exportBundle() {
+    const parts = [], songs = [];
+    for (const id of Object.keys(APP_SONGS)) {
+      const r = await dbGet(id);
+      if (!r) continue;
+      parts.push(r.blob); songs.push({ id, name: r.name, type: r.type || r.blob.type, size: r.blob.size });
+    }
+    if (!songs.length) throw new Error('먼저 음악 파일을 넣어 주세요');
+    const js = new TextEncoder().encode(JSON.stringify({ songs }));
+    const head = new Uint8Array(12); head.set(new TextEncoder().encode(MAGIC)); new DataView(head.buffer).setUint32(8, js.length, true);
+    return new Blob([head, js, ...parts], { type: 'application/octet-stream' });
   }
 
   /* ---------- 군무 안무: 마디 세기에 따라 동작 고르기 ---------- */
@@ -441,5 +480,5 @@
     }
   };
 
-  window.PPShow = { SHAPES, SONGS, APP_SONGS, unlockAudio: audio, stopMusic: () => stopMusic(), addMusicFiles, saveMusic, musicInfo: dbGet, deleteMusic: dbDel };
+  window.PPShow = { SHAPES, SONGS, APP_SONGS, unlockAudio: audio, stopMusic: () => stopMusic(), addMusicFiles, saveMusic, exportBundle, musicInfo: dbGet, deleteMusic: dbDel };
 })();
