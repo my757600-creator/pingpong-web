@@ -519,7 +519,9 @@
       const link = this.link;
       if (!link) return Promise.resolve();
       if (this.debug) console.log('🖥️→🧊', hex(bytes));
-      this._writeChain = this._writeChain.then(() => link.write(bytes)).catch((e) => { if (this.debug) console.warn(e); });
+      this._qlen = (this._qlen || 0) + 1;
+      this._writeChain = this._writeChain.then(() => link.write(bytes)).catch((e) => { if (this.debug) console.warn(e); })
+        .then(() => { this._qlen--; });
       return this._writeChain;
     }
 

@@ -435,13 +435,118 @@
     return classLoading;
   }
 
-  /* ---------- 군무 안무: 마디 세기에 따라 동작 고르기 ---------- */
-  MOVE.Z = [-100, 100];
-  const PATTERNS = {
-    0: [['w', 'S', 'w', 'S'], ['S', 'w', 'S', 'w']],
-    1: [['F', 'F', 'B', 'B'], ['L', 'L', 'R', 'R'], ['F', 'B', 'F', 'B'], ['R', 'R', 'L', 'L']],
-    2: [['X', 'X', 'Z', 'Z'], ['L', 'R', 'L', 'R'], ['F', 'X', 'B', 'Z'], ['Z', 'Z', 'X', 'X']],
+  /* ---------- 군무 안무 (v2) ----------
+   * 모든 동작을 "정확한 바퀴 스텝 수" 명령으로 → 오토카가 차지하는 공간이 30cm를 넘지 않음
+   *   제자리 회전(S/T/K/Z), 3cm 찌르기 후 제자리(J), 반지름 7cm 원(정방향 → 같은 원을 되감기)
+   * 각 동작의 속도 = 남은 박자 시간 안에 끝나도록 계산 → 음악이 빠르면 빠르게, 느리면 느리게 */
+  const BEAT_MOVES = {
+    'S+': [{ f: 0, d: 1, rot: 180 }], 'S-': [{ f: 0, d: 1, rot: -180 }],
+    'T+': [{ f: 0, d: 0.5, rot: 90 }], 'T-': [{ f: 0, d: 0.5, rot: -90 }],
+    'X2': [{ f: 0, d: 0.5, rot: 90, flash: 1 }, { f: 0.5, d: 0.5, rot: 90, flash: 1 }],
+    'J': [{ f: 0, d: 0.5, mv: 3, flash: 1 }, { f: 0.5, d: 0.5, mv: -3 }],
+    'K': [{ f: 0, d: 0.5, rot: 25 }, { f: 0.5, d: 0.5, rot: -25, flash: 1 }],
+    'Z': [{ f: 0, d: 0.5, rot: 45, flash: 1 }, { f: 0.5, d: 0.5, rot: -45 }],
+    'P': [{ f: 0, d: 1, pose: 1 }],
+    'FIN': [{ f: 0, d: 1, fin: 1 }],
   };
+  const BAR = {
+    A: ['S+', 'S+', 'J', 'J'], B: ['K', 'K', 'S-', 'S-'], C: ['T+', 'T-', 'T-', 'T+'], D: ['J', 'S+', 'S-', 'J'],
+    F: ['Z', 'Z', 'X2', 'X2'], G: ['S+', 'S-', 'S+', 'S-'], SP: ['S+', 'S+', 'S+', 'S+'], TICK: ['T+', 'T+', 'T+', 'T+'],
+  };
+  const CHOREO = {
+    // 51초: 인트로 → 신나는 부분(빠른 회전) → 쉼 → 느린 부분(작은 원 돌기·되감기) → 고조 → 피날레
+    rockstar: [BAR.TICK, ['K', 'K', 'J', 'J'], BAR.A, BAR.B, BAR.D, BAR.F, BAR.A, BAR.B, BAR.G, BAR.SP,
+      ['P', 'K', 'P', 'P'], 'CF2', null, 'CB2', null, 'CF2', null, 'CB2', null,
+      ['T+', 'T-', 'S+', 'S-'], ['P', 'S+', 'S+', 'J'], ['S+', 'S-', 'S+', 'FIN']],
+    bbanggoo: [['P', 'K', 'K', 'P'], BAR.A, BAR.D, BAR.B, BAR.F, BAR.A, BAR.G, BAR.D, BAR.SP, ['S+', 'FIN']],
+    pongpingpong: [BAR.TICK, BAR.D, BAR.A, BAR.F, BAR.B, BAR.G, BAR.A, BAR.C, ['S+', 'S+', 'P', 'FIN']],
+  };
+  const PALETTE = {
+    rockstar: ['#ff0000', '#ff7f00', '#ffff00', '#ff00ff', '#ff3300', '#ffcc00'],
+    bbanggoo: ['#ffff00', '#00ffff', '#ff00ff', '#00ff00', '#ffaa00', '#0066ff'],
+    pongpingpong: ['#ff3399', '#8b00ff', '#00ffff', '#ff66cc', '#3366ff', '#ff0000'],
+  };
+  const row = (...r) => r.join('');
+  const MX = {
+    full: '1'.repeat(64),
+    x: row('10000001', '01000010', '00100100', '00011000', '00011000', '00100100', '01000010', '10000001'),
+    box: row('11111111', '10000001', '10111101', '10100101', '10100101', '10111101', '10000001', '11111111'),
+    dot: row('00000000', '00000000', '00011000', '00111100', '00111100', '00011000', '00000000', '00000000'),
+    star: row('00011000', '00011000', '11111111', '01111110', '00111100', '01100110', '11000011', '00000000'),
+    ring: row('00111100', '01000010', '10000001', '10000001', '10000001', '10000001', '01000010', '00111100'),
+    right: row('00010000', '00011000', '11111100', '11111110', '11111110', '11111100', '00011000', '00010000'),
+    left: row('00001000', '00011000', '00111111', '01111111', '01111111', '00111111', '00011000', '00001000'),
+  };
+  const BAR_FACES = ['star', 'x', 'box', 'right', 'left', 'dot', 'ring', 'x'];
+
+  function buildChoreo(id, info, hw) {
+    const song = APP_SONGS[id], B = song.beats, plan = CHOREO[id], pal = PALETTE[id];
+    const k = info.moveK || 24.44444, tk = info.turnK || 2.14;
+    const beatLen = (i) => (B[i + 1] !== undefined ? B[i + 1] - B[i] : 60 / song.bpm);
+    const ev = [];
+    let totalRot = 0;
+    const heart = window.PP_PRESETS ? window.PP_PRESETS['하트'] : MX.ring;
+    for (let bar = 0; bar < plan.length; bar++) {
+      const i0 = bar * 4;
+      if (i0 >= B.length) break;
+      const p = plan[bar];
+      const nBeats = Math.min(4, B.length - i0);
+      if (p === null) continue;                 // 앞 마디의 긴 동작이 이어지는 중
+      if (p === 'CF2' || p === 'CB2') {
+        // 느린 부분: 두 마디에 걸쳐 천천히 원 한 바퀴 (반지름 2cm, 안쪽 바퀴는 살짝 뒤로) → 전체 지름 약 19cm
+        // 정방향(CF2)으로 돈 뒤 같은 원을 되감기(CB2) → 자리를 벗어나지 않음
+        const R = 2, outer = (R + hw) * 2 * Math.PI * k, inner = (R - hw) * 2 * Math.PI * k, sg = p === 'CF2' ? 1 : -1;
+        const nb = Math.min(8, B.length - i0);
+        let dur = 0; for (let j = 0; j < nb; j++) dur += beatLen(i0 + j);
+        ev.push({ t: B[i0], L: sg * outer, R: sg * inner, dur: dur * 0.95 });
+        ev.push({ t: B[i0], face: [heart, heart] });
+        for (let j = 0; j < nb; j++) ev.push({ t: B[i0 + j], led: [pal[(i0 + j) % pal.length], pal[(i0 + j + 3) % pal.length]] });
+        for (let j = 0; j < nb; j += 2) ev.push({ t: B[i0 + j], face: j % 4 ? [MX.ring, MX.ring] : [heart, heart] });
+        continue;
+      }
+      const f = MX[BAR_FACES[bar % BAR_FACES.length]];
+      ev.push({ t: B[i0], face: [f, f] });
+      for (let j = 0; j < nBeats && j < p.length; j++) {
+        const i = i0 + j, bl = beatLen(i);
+        const c0 = pal[i % pal.length], c1 = pal[(i + 2) % pal.length];
+        ev.push({ t: B[i], led: [c0, c1] });
+        for (const m of BEAT_MOVES[p[j]] || []) {
+          const t = B[i] + m.f * bl, dur = m.d * bl;
+          if (m.rot) { ev.push({ t, L: m.rot * tk, R: -m.rot * tk, dur }); totalRot += m.rot; }
+          if (m.mv) ev.push({ t, L: m.mv * k, R: m.mv * k, dur });
+          if (m.flash && m.f > 0) ev.push({ t, led: ['#ffffff', '#ffffff'] });
+          if (m.flash && m.f === 0) ev.push({ t: t + bl * 0.25, led: ['#ffffff', '#ffffff'] });
+          if (m.pose) { ev.push({ t, led: ['#ffffff', '#ffffff'], face: [MX.full, MX.full] }); ev.push({ t: t + bl * 0.5, led: [c0, c1], face: [MX.dot, MX.dot] }); }
+          if (m.fin) {
+            // 마지막엔 처음 방향(앞)을 보도록 회전하고 멈춤
+            let back = -(((totalRot % 360) + 540) % 360 - 180);
+            if (Math.abs(back) > 1) { ev.push({ t, L: back * tk, R: -back * tk, dur: bl * 0.9 }); totalRot += back; }
+            ev.push({ t: t + bl * 0.95, stop: 1, led: [song.color, song.color], face: [heart, heart] });
+            ev.push({ t, led: ['#ffffff', '#ffffff'], face: [MX.full, MX.full] });
+          }
+        }
+      }
+    }
+    ev.sort((a, b) => a.t - b.t);
+    return ev;
+  }
+
+  // 왼쪽·오른쪽 바퀴를 정해진 스텝만큼, dur 초 안에 끝나도록 (둘이 동시에 끝남)
+  PingPong.prototype._fireSteps = function (L, R, dur) {
+    L = Math.round(L); R = Math.round(R);
+    const big = Math.max(Math.abs(L), Math.abs(R));
+    if (!big) return;
+    const t = Math.max(0.1, dur * 0.88);
+    const spsBig = Math.min(1000, Math.max(100, big / t));
+    const tt = big / spsBig;
+    const sps = (s) => (s === 0 ? 0 : Math.sign(s) * Math.min(1000, Math.max(100, Math.round(Math.abs(s) / tt))));
+    const a = P.singleByStep(0, 0, -sps(L), Math.abs(L)), b = P.singleByStep(1, 0, sps(R), Math.abs(R));
+    a[12] = 2; b[12] = 2;
+    this.sensors[0].motorSpeed = 0; this.sensors[1].motorSpeed = 0;
+    this._write(P.aggregate([a, b], 2, 1));
+  };
+  // 통신이 밀리면 LED·매트릭스는 건너뜀 (바퀴 동작이 늦어지지 않게)
+  PingPong.prototype._busy = function () { return (this._qlen || 0) > 2; };
   const bufCache = {};
 
   PingPong.prototype.danceApp = async function (id, o = {}) {
@@ -480,21 +585,8 @@
     const songT = () => ctx.currentTime - ctx0;   // 음악과 같은 시계(오디오 시계)로 박자 맞춤
     const playing = () => !!src && songT() < (buf.duration - rec.onset);
 
-    // 이벤트 목록 만들기
-    const ev = [];
-    for (let i = 0; i < B.length; i++) {
-      const bar = Math.floor(i / 4), lv = song.levels[Math.min(bar, song.levels.length - 1)];
-      const pats = PATTERNS[lv], pat = pats[bar % pats.length];
-      const m = pat[i % 4];
-      const next = B[i + 1] !== undefined ? B[i + 1] : B[i] + 60 / song.bpm;
-      if (m === 'w') { ev.push({ t: B[i], w: MOVE.L }); ev.push({ t: (B[i] + next) / 2, w: MOVE.R }); }
-      else ev.push({ t: B[i], w: MOVE[m] || MOVE.S });
-      ev.push({ t: B[i], led: i % 2 ? '#ffffff' : RAINBOW[Math.floor(i / 2) % RAINBOW.length] });
-      if (i % 4 === 0 && window.PP_PRESETS) ev.push({ t: B[i], face: window.PP_PRESETS[FACES[bar % FACES.length]] });
-    }
-    const lastBeat = B[B.length - 1] + 60 / song.bpm;
-    ev.push({ t: lastBeat, w: MOVE.S, led: song.color });
-    ev.sort((a, b) => a.t - b.t);
+    const ev = buildChoreo(id, this.info, this.halfTrack());
+    const lastT = ev.length ? ev[ev.length - 1].t : 0;
 
     this._dw = null;
     const waitFor = async (t) => {
@@ -506,11 +598,15 @@
     try {
       for (const e of ev) {
         await waitFor(e.t);
-        if (e.w) this._fireWheels(...e.w);
-        if (e.led) this._fireLED(e.led);
-        if (e.face) for (let c = 0; c < Math.min(2, this.count); c++) this._write(matrixBytes(c, e.face));
+        if (e.stop) this._write(P.aggregate([P.continuous(0, 0, 0), P.continuous(1, 0, 0)], 2, 0));
+        if (e.L !== undefined) this._fireSteps(e.L, e.R, e.dur);
+        if (e.led && (!this._busy() || e.stop)) for (let c = 0; c < 2; c++) {
+          const h = e.led[c].replace('#', '');
+          this._write(P.colorLED(c, parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16)));
+        }
+        if (e.face && (!this._busy() || e.stop)) for (let c = 0; c < 2; c++) this._write(matrixBytes(c, e.face[c]));
       }
-      await waitFor(song.end);
+      await waitFor(Math.max(song.end, lastT));
       while (playing()) { if (this.stopped) break; await this._sleep(50); }
     } finally {
       this._dw = null;
@@ -518,5 +614,5 @@
     }
   };
 
-  window.PPShow = { SHAPES, SONGS, APP_SONGS, unlockAudio: audio, hasMusic: async (id) => !!(await dbGet(id)), classKey, ensureClassMusic, stopMusic: () => stopMusic(), addMusicFiles, saveMusic, exportBundle, musicInfo: dbGet, deleteMusic: dbDel };
+  window.PPShow = { SHAPES, SONGS, APP_SONGS, unlockAudio: audio, _buildChoreo: buildChoreo, hasMusic: async (id) => !!(await dbGet(id)), classKey, ensureClassMusic, stopMusic: () => stopMusic(), addMusicFiles, saveMusic, exportBundle, musicInfo: dbGet, deleteMusic: dbDel };
 })();

@@ -408,7 +408,7 @@
   function buildShow() {
     const ok = bot.count >= 2;
     $('#tab-show').classList.toggle('showoff', !ok);
-    $('#showNeed').textContent = ok ? '버튼만 누르면 바로 실행돼요. 바닥이 넓은 곳에 로봇을 놓으세요.'
+    $('#showNeed').textContent = ok ? '버튼만 누르면 바로 실행돼요. 군무는 책상 위 30cm 공간이면 충분해요.'
       : '도형 그리기와 춤추기는 바퀴 로봇에서 돼요. [로봇 종류]에서 오토카를 골라 주세요.';
   }
   for (const [id, sh] of Object.entries(PPShow.SHAPES)) {
@@ -440,9 +440,7 @@
       b.dataset.song = id;
       b.innerHTML = `<span class="disc" style="background:${so.color}">♪</span>
         <span><b>${so.name}</b><small>${so.ko} · ${Math.round(so.end)}초 · ${Math.round(so.bpm)} BPM</small>
-        <span class="mstate ${rec ? 'ok' : 'no'}">${rec ? '🎵 음악 있음' : '🔇 음악 없음 — 로봇만 춤춰요'}</span></span>
-        <span class="mfile" title="이 곡의 음악 파일 고르기">${rec ? '파일 바꾸기' : '파일 넣기'}</span>`;
-      b.querySelector('.mfile').onclick = (e) => { e.stopPropagation(); pickMusic(id); };
+        ${rec ? '' : '<span class="mstate no">🔇 음악 없음 — 로봇만 춤춰요</span>'}</span>`;
       b.onclick = async () => {
         try { PPShow.unlockAudio(); } catch (e) {}
         if (!needBot()) return;
@@ -489,11 +487,11 @@
       inp.click();
     });
   }
-  const musicInput = $('#musicInput');
+  const musicInput = document.createElement('input');
+  musicInput.type = 'file'; musicInput.accept = 'audio/*,video/mp4,.mp4,.m4a,.mp3,.ppmusic';
   let pickFor = null;
   function pickMusic(id) { pickFor = id || null; musicInput.multiple = !id; musicInput.click(); }
-  $('#btnAddMusic').onclick = () => pickMusic(null);
-  musicInput.onchange = async () => {
+  if (musicInput) musicInput.onchange = async () => {
     const files = [...musicInput.files];
     musicInput.value = '';
     await takeMusic(files);
@@ -522,19 +520,6 @@
     if (have.every(Boolean)) return;
     if (await PPShow.ensureClassMusic()) renderAppSongs();
   })();
-
-  // 학생용 묶음 파일 만들기
-  $('#btnExportMusic').onclick = async () => {
-    try {
-      const blob = await PPShow.exportBundle();
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = '핑퐁군무음악.ppmusic';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      toast('핑퐁군무음악.ppmusic 를 저장했어요. 패들렛에 올려 학생들에게 나눠주세요');
-    } catch (e) { toast(e.message, true); }
-  };
 
   // 화면에 음악 파일 끌어다 놓기
   let dragDepth = 0;
