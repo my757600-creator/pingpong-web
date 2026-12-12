@@ -177,6 +177,10 @@
     { type: 'pp_robot_wheel', message0: '%1 바퀴 속도를 %2 로 회전하기', args0: [dd('W', [['왼쪽', 'left'], ['오른쪽', 'right'], ['모든', 'all']]), num('S')],
       inputsInline: true, ...stmt, colour: C.robot, tooltip: '-100 ~ 100' },
     { type: 'pp_robot_stop', message0: '로봇 멈추기', ...stmt, colour: C.robot },
+    { type: 'pp_draw_shape', message0: '%1 그리기', args0: [dd('S', [['○ 동그라미', 'circle'], ['♡ 하트', 'heart'], ['S 에스', 's'], ['□ 네모', 'square'], ['△ 세모', 'triangle']])],
+      ...stmt, colour: C.robot, tooltip: '로봇이 바닥에 도형 모양으로 움직여요' },
+    { type: 'pp_dance', message0: '음악 %1 에 맞춰 춤추기', args0: [dd('SONG', [['통통 디스코', 'disco'], ['로봇 행진곡', 'march'], ['반짝 질주', 'run']])],
+      ...stmt, colour: C.robot, tooltip: '노트북 스피커로 음악이 나오고 로봇이 춤춰요 (약 30초)' },
     { type: 'pp_pen', message0: '펜 %1', args0: [dd('D', [['내리기', '1'], ['올리기', '0']])], ...stmt, colour: C.robot },
 
     /* ---------- 모터 ---------- */
@@ -276,6 +280,8 @@
   J['pp_robot_wheels'] = (b) => `await pp.robotWheels(${v(b, 'L')}, ${v(b, 'R')});\n`;
   J['pp_robot_wheel'] = (b) => `await pp.robotWheel(${q(b.getFieldValue('W'))}, ${v(b, 'S')});\n`;
   J['pp_robot_stop'] = () => `await pp.stopMotors("all");\n`;
+  J['pp_draw_shape'] = (b) => `await pp.drawShape(${q(b.getFieldValue('S'))});\n`;
+  J['pp_dance'] = (b) => `await pp.dance(${q(b.getFieldValue('SONG'))});\n`;
   J['pp_pen'] = (b) => `await pp.pen(${b.getFieldValue('D') === '1'});\n`;
 
   J['pp_motor_speed'] = (b) => `await pp.motorSpeed(${cube(b)}, ${v(b, 'SPEED')});\n`;
@@ -338,6 +344,8 @@
   P['pp_robot_wheels'] = (b) => `robot.wheels(${pv(b, 'L')}, ${pv(b, 'R')})\n`;
   P['pp_robot_wheel'] = (b) => `robot.wheel(${pq(b.getFieldValue('W'))}, ${pv(b, 'S')})\n`;
   P['pp_robot_stop'] = () => `robot.stop()\n`;
+  P['pp_draw_shape'] = (b) => `robot.draw(${pq(b.getFieldValue('S'))})\n`;
+  P['pp_dance'] = (b) => `robot.dance(${pq(b.getFieldValue('SONG'))})\n`;
   P['pp_pen'] = (b) => `robot.pen_${b.getFieldValue('D') === '1' ? 'down' : 'up'}()\n`;
 
   P['pp_motor_speed'] = (b) => `robot.motor_speed(${pc(b)}, ${pv(b, 'SPEED')})\n`;
@@ -392,7 +400,8 @@
     if (info.robot) {
       const c = [label(`${info.name} 전용 — 1번 큐브가 왼쪽 바퀴, 2번이 오른쪽 바퀴`),
         blk('pp_robot_move', { CM: N(10) }), blk('pp_robot_rotate', { DEG: N(90) }),
-        blk('pp_robot_wheels', { L: N(50), R: N(50) }), blk('pp_robot_wheel', { S: N(50) }), blk('pp_robot_stop')];
+        blk('pp_robot_wheels', { L: N(50), R: N(50) }), blk('pp_robot_wheel', { S: N(50) }), blk('pp_robot_stop'),
+        label('공연'), blk('pp_draw_shape'), blk('pp_dance')];
       if (info.pen) c.push(blk('pp_pen'));
       cats.push({ kind: 'category', name: '바퀴', colour: C.robot, contents: c });
     }

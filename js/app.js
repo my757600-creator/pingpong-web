@@ -74,6 +74,7 @@
     buildRemote();
     buildSensorCards();
     renderModelGrid();
+    buildShow();
   }
 
   // 시작할 때 불러오기
@@ -114,6 +115,7 @@
     running = true;
     $('#btnRun').classList.add('running');
     bot.begin();
+    try { PPShow.unlockAudio(); } catch (e) {}
     const trap = async () => { if (bot.stopped) throw new PingPong.StopError(); await new Promise(r => setTimeout(r, 10)); };
     const hl = async (id) => { if (bot.stopped) throw new PingPong.StopError(); workspace.highlightBlock(id); };
     const stopAll = async () => { await stop(); throw new PingPong.StopError(); };
@@ -132,6 +134,7 @@
     }
   }
   async function stop() {
+    try { PPShow.stopMusic(); } catch (e) {}
     await bot.stopAll();
     workspace.highlightBlock(null);
   }
@@ -364,6 +367,46 @@
     if (!needBot()) return; bot.begin();
     try { for (const n of [60, 62, 64, 65, 67]) await bot.playNote(1, n, 0.5); } catch (e) {}
   };
+
+  /* ---------------- 공연 (도형·춤) ---------------- */
+  let showBusy = false;
+  async function runShow(btn, fn) {
+    if (!needBot()) return;
+    if (bot.count < 2) return toast('도형·춤은 바퀴 로봇(오토카 등, 큐브 2개 이상)에서 돼요', true);
+    if (running || showBusy) return toast('지금 실행 중이에요. [■ 멈추기] 후 다시 눌러 주세요', true);
+    showBusy = true; btn.classList.add('busy'); bot.begin();
+    try { PPShow.unlockAudio(); await fn(); }
+    catch (e) { if (!(e instanceof PingPong.StopError)) toast(e.message || '실행 오류', true); }
+    finally {
+      showBusy = false; btn.classList.remove('busy'); $('#countdown').classList.add('hidden');
+      try { await bot.stopMotors('all'); } catch (e) {}
+    }
+  }
+  function buildShow() {
+    const ok = bot.count >= 2;
+    $('#tab-show').classList.toggle('showoff', !ok);
+    $('#showNeed').textContent = ok ? '버튼만 누르면 바로 실행돼요. 바닥이 넓은 곳에 로봇을 놓으세요.'
+      : '도형 그리기와 춤추기는 바퀴 로봇에서 돼요. [로봇 종류]에서 오토카를 골라 주세요.';
+  }
+  for (const [id, sh] of Object.entries(PPShow.SHAPES)) {
+    const b = document.createElement('button');
+    b.className = 'shapebtn';
+    b.innerHTML = `<span class="ic">${sh.icon}</span><small>${sh.name}</small>`;
+    b.onclick = () => runShow(b, () => bot.drawShape(id));
+    $('#shapeBtns').appendChild(b);
+  }
+  for (const [id, so] of Object.entries(PPShow.SONGS)) {
+    const b = document.createElement('button');
+    b.className = 'dancebtn';
+    b.innerHTML = `<span class="disc" style="background:${so.color}">♪</span><span><b>${so.name}</b><small>${so.desc}</small></span>`;
+    b.onclick = () => runShow(b, () => bot.dance(id, {
+      sync: $('#chkSync').checked,
+      onCount: (sec) => { const c = $('#countdown'); c.classList.remove('hidden'); c.textContent = sec > 0 ? `${sec}초 뒤 시작!` : '시작!'; },
+    }));
+    $('#danceBtns').appendChild(b);
+  }
+  $('#btnShowStop').onclick = stop;
+  buildShow();
 
   /* ---------------- 센서 표시 ---------------- */
   const SHAPE_LABEL = [['■', 'rectangle'], ['★', 'star'], ['●', 'circle'], ['▲', 'triangle'], ['♥', 'heart'], ['○', 'none']];

@@ -7,7 +7,7 @@
   <meta name="description" content="설치 없이 브라우저에서 핑퐁로봇을 블록코딩으로 조종하는 웹 플랫폼 (USB 동글·블루투스)">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=2">
+  <link rel="stylesheet" href="css/style.css?v=3">
 </head>
 <body>
   <header class="topbar">
@@ -49,6 +49,7 @@
     <aside id="panel" class="panel">
       <nav class="tabs">
         <button class="tab active" data-tab="remote">리모컨</button>
+        <button class="tab" data-tab="show">공연</button>
         <button class="tab" data-tab="sensor">센서</button>
         <button class="tab" data-tab="code">코드</button>
       </nav>
@@ -81,6 +82,18 @@
           <button class="btn small" id="btnBeep">삐!</button>
           <button class="btn small" id="btnMelody">도레미파솔</button>
         </div>
+      </section>
+
+      <!-- 공연 -->
+      <section class="tabpage" id="tab-show">
+        <p class="hint" id="showNeed">버튼만 누르면 바로 실행돼요. 바닥이 넓은 곳에 로봇을 놓으세요.</p>
+        <h4>도형 그리기</h4>
+        <div id="shapeBtns" class="showgrid five"></div>
+        <h4>음악에 맞춰 춤추기</h4>
+        <div id="danceBtns" class="showlist"></div>
+        <label class="check strong"><input type="checkbox" id="chkSync"> 다 같이 시작 <span class="hint inline">— 시계의 10초 정각에 맞춰 시작해서 여러 대가 함께 군무를 춰요</span></label>
+        <p class="countdown hidden" id="countdown"></p>
+        <button class="btn stop wide" id="btnShowStop">■ 멈추기</button>
       </section>
 
       <!-- 센서 -->
@@ -156,8 +169,9 @@
   <script src="lib/blockly/javascript_compressed.js"></script>
   <script src="lib/blockly/python_compressed.js"></script>
   <script src="lib/blockly/msg/ko.js"></script>
-  <script src="js/pingpong.js?v=2"></script>
-  <script src="js/blocks.js?v=2"></script>
-  <script src="js/app.js?v=2"></script>
+  <script src="js/pingpong.js?v=3"></script>
+  <script src="js/show.js?v=3"></script>
+  <script src="js/blocks.js?v=3"></script>
+  <script src="js/app.js?v=3"></script>
 </body>
 </html>

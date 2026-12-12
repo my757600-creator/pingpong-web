@@ -193,3 +193,22 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .mx-presets button { border: 1px solid #dfe4ee; background: #fff; border-radius: 8px; padding: 4px 8px; font-size: 12px; cursor: pointer; font-family: inherit; }
 .mx-presets button:hover { background: var(--primary-soft); }
 @media (max-width: 560px) { .modelgrid { grid-template-columns: repeat(2, 1fr); } .connectbtns { grid-template-columns: 1fr; } }
+
+/* 공연 */
+.showgrid.five { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.shapebtn { aspect-ratio: 1; border: 1px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; font-family: inherit;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; }
+.shapebtn .ic { font-size: 26px; line-height: 1; color: #555; font-weight: 700; }
+.shapebtn small { font-size: 11px; color: var(--muted); }
+.shapebtn:hover, .dancebtn:hover { border-color: var(--primary); background: var(--primary-soft); }
+.shapebtn.busy, .dancebtn.busy { border-color: var(--primary); background: var(--primary-soft); animation: pulse 1s infinite; }
+.showlist { display: flex; flex-direction: column; gap: 8px; }
+.dancebtn { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff;
+  cursor: pointer; font-family: inherit; text-align: left; }
+.dancebtn .disc { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 20px; flex: none; }
+.dancebtn b { display: block; font-size: 15px; color: var(--text); }
+.dancebtn small { color: var(--muted); font-size: 12px; }
+.check.strong { color: var(--text); font-weight: 700; font-size: 13px; }
+.countdown { font-size: 30px; font-weight: 800; color: var(--primary); text-align: center; margin: 8px 0; }
+.btn.wide { width: 100%; margin-top: 12px; }
+.showoff .shapebtn, .showoff .dancebtn { opacity: .45; pointer-events: none; }
