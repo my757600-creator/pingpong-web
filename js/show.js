@@ -7,6 +7,13 @@
   'use strict';
   const P = PingPong.Packets;
 
+  /* 핑퐁 속도값(SPS)과 실제 속도의 관계 (원본 calculateTimeFromSPSSTEPS):
+   *   한 걸음 시간 = (1100 - SPS) / 99 ms  →  초당 걸음 = 99000 / (1100 - SPS)
+   *   SPS 1000 → 초당 990걸음(최고), SPS 100 → 초당 99걸음(최저). 비례하지 않으므로 꼭 변환해서 씀 */
+  const RATE_MAX = 990, RATE_MIN = 99;
+  const rateToSps = (r) => Math.round(1100 - 99000 / Math.min(RATE_MAX, Math.max(RATE_MIN, r)));
+  const spsToRate = (sps) => 99000 / (1100 - Math.min(1000, Math.max(100, sps)));
+
   /* =====================================================================
    * 1) 호(arc) 이동 — 두 바퀴를 다른 속도·거리로 동시에 돌려 곡선 주행
    * ===================================================================== */
@@ -24,13 +31,19 @@
     if (!th) { this._checkStop(); return; }
     const outer = (Number(R) + hw) * th, inner = (Number(R) - hw) * th;
     const so = Math.min(32768, Math.round(outer * k)), si = Math.min(32768, Math.round(Math.abs(inner) * k));
-    const spsO = sps, spsI = Math.round(sps * Math.abs(inner) / outer) * Math.sign(inner);
+    // 두 바퀴가 동시에 끝나도록 "실제 초당 걸음"을 거리 비율대로 나눈 뒤 SPS로 변환
+    // 안쪽 바퀴가 최저 속도(초당 99걸음)보다 느려지지 않도록 바깥 바퀴 속도를 올림
+    let rO = spsToRate(sps);
+    if (inner !== 0) rO = Math.max(rO, RATE_MIN * outer / Math.abs(inner) * 1.01);
+    rO = Math.min(RATE_MAX, rO);
+    const rI = rO * Math.abs(inner) / outer;
+    const spsO = rateToSps(rO), spsI = inner === 0 ? 0 : rateToSps(rI) * Math.sign(inner);
     const outerW = [spsO, so], innerW = [spsI, si];
     const L = dir === 'right' ? outerW : innerW, Rw = dir === 'right' ? innerW : outerW;
     const a = P.singleByStep(0, 0, -L[0], L[1]), b = P.singleByStep(1, 0, Rw[0], Rw[1]);
     a[12] = 2; b[12] = 2;
     this.sensors[0].motorSpeed = 0; this.sensors[1].motorSpeed = 0;
-    return this.send(P.aggregate([a, b], 2, 1), P.timeSPS(spsO, so) + 300);
+    return this.send(P.aggregate([a, b], 2, 1), Math.round(so / rO * 1000) + 300);
   };
 
   /* =====================================================================
@@ -443,8 +456,8 @@
     'S+': [{ f: 0, d: 1, rot: 180 }], 'S-': [{ f: 0, d: 1, rot: -180 }],
     'T+': [{ f: 0, d: 0.5, rot: 90 }], 'T-': [{ f: 0, d: 0.5, rot: -90 }],
     'X2': [{ f: 0, d: 0.5, rot: 90, flash: 1 }, { f: 0.5, d: 0.5, rot: 90, flash: 1 }],
-    'J': [{ f: 0, d: 0.5, mv: 3, flash: 1 }, { f: 0.5, d: 0.5, mv: -3 }],
-    'K': [{ f: 0, d: 0.5, rot: 25 }, { f: 0.5, d: 0.5, rot: -25, flash: 1 }],
+    'J': [{ f: 0, d: 0.5, mv: 4, flash: 1 }, { f: 0.5, d: 0.5, mv: -4 }],
+    'K': [{ f: 0, d: 0.5, rot: 35 }, { f: 0.5, d: 0.5, rot: -35, flash: 1 }],
     'Z': [{ f: 0, d: 0.5, rot: 45, flash: 1 }, { f: 0.5, d: 0.5, rot: -45 }],
     'P': [{ f: 0, d: 1, pose: 1 }],
     'FIN': [{ f: 0, d: 1, fin: 1 }],
@@ -514,8 +527,6 @@
           const t = B[i] + m.f * bl, dur = m.d * bl;
           if (m.rot) { ev.push({ t, L: m.rot * tk, R: -m.rot * tk, dur }); totalRot += m.rot; }
           if (m.mv) ev.push({ t, L: m.mv * k, R: m.mv * k, dur });
-          if (m.flash && m.f > 0) ev.push({ t, led: ['#ffffff', '#ffffff'] });
-          if (m.flash && m.f === 0) ev.push({ t: t + bl * 0.25, led: ['#ffffff', '#ffffff'] });
           if (m.pose) { ev.push({ t, led: ['#ffffff', '#ffffff'], face: [MX.full, MX.full] }); ev.push({ t: t + bl * 0.5, led: [c0, c1], face: [MX.dot, MX.dot] }); }
           if (m.fin) {
             // 마지막엔 처음 방향(앞)을 보도록 회전하고 멈춤
@@ -535,15 +546,16 @@
   PingPong.prototype._fireSteps = function (L, R, dur) {
     L = Math.round(L); R = Math.round(R);
     const big = Math.max(Math.abs(L), Math.abs(R));
-    if (!big) return;
-    const t = Math.max(0.1, dur * 0.88);
-    const spsBig = Math.min(1000, Math.max(100, big / t));
-    const tt = big / spsBig;
-    const sps = (s) => (s === 0 ? 0 : Math.sign(s) * Math.min(1000, Math.max(100, Math.round(Math.abs(s) / tt))));
+    if (!big) return 0;
+    const t = Math.max(0.08, dur * (dur > 2 ? 0.92 : 0.6));   // 짧은 동작은 박자 앞 60%에 '착!' 끝내고 멈춤 (긴 원은 천천히 이어서)
+    const rBig = Math.min(RATE_MAX, Math.max(RATE_MIN, big / t));   // 박자 안에 끝나는 실제 속도 (최고 990걸음/초)
+    const tt = big / rBig;                                            // 실제 걸리는 시간
+    const sps = (s) => (s === 0 ? 0 : Math.sign(s) * rateToSps(Math.abs(s) / tt));
     const a = P.singleByStep(0, 0, -sps(L), Math.abs(L)), b = P.singleByStep(1, 0, sps(R), Math.abs(R));
     a[12] = 2; b[12] = 2;
     this.sensors[0].motorSpeed = 0; this.sensors[1].motorSpeed = 0;
     this._write(P.aggregate([a, b], 2, 1));
+    return tt;
   };
   // 통신이 밀리면 LED·매트릭스는 건너뜀 (바퀴 동작이 늦어지지 않게)
   PingPong.prototype._busy = function () { return (this._qlen || 0) > 2; };
@@ -614,5 +626,5 @@
     }
   };
 
-  window.PPShow = { SHAPES, SONGS, APP_SONGS, unlockAudio: audio, _buildChoreo: buildChoreo, hasMusic: async (id) => !!(await dbGet(id)), classKey, ensureClassMusic, stopMusic: () => stopMusic(), addMusicFiles, saveMusic, exportBundle, musicInfo: dbGet, deleteMusic: dbDel };
+  window.PPShow = { SHAPES, SONGS, APP_SONGS, unlockAudio: audio, _buildChoreo: buildChoreo, _rate: { rateToSps, spsToRate }, hasMusic: async (id) => !!(await dbGet(id)), classKey, ensureClassMusic, stopMusic: () => stopMusic(), addMusicFiles, saveMusic, exportBundle, musicInfo: dbGet, deleteMusic: dbDel };
 })();
