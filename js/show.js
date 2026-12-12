@@ -129,7 +129,7 @@
   let actx = null, master = null, noiseBuf = null;
   let live = []; // 예약된 소리들 (정지할 때 한꺼번에 끔)
   const track = (n) => { live.push(n); return n; };
-  function stopMusic() { for (const n of live) { try { n.stop(0); } catch (e) {} } live = []; }
+  let stopMusic = function () { for (const n of live) { try { n.stop(0); } catch (e) {} } live = []; };
   function audio() {
     if (!actx) {
       actx = new (window.AudioContext || window.webkitAudioContext)();
@@ -235,6 +235,12 @@
    * @param {object} o    o.sync: 시계 10초 단위에 맞춰 시작(여러 대 동시), o.onCount(sec)
    */
   PingPong.prototype.dance = async function (id, o = {}) {
+    if (APP_SONGS[id]) {
+      if (this.count < 2) throw new Error('춤추기는 바퀴 로봇(큐브 2개 이상)에서만 돼요');
+      if (!this.connected) throw new Error('먼저 핑퐁로봇을 연결해 주세요');
+      audio();
+      return this.danceApp(id, o);
+    }
     const song = SONGS[id];
     if (!song) throw new Error('없는 곡이에요');
     if (this.count < 2) throw new Error('춤추기는 바퀴 로봇(큐브 2개 이상)에서만 돼요');
@@ -288,5 +294,152 @@
     }
   };
 
-  window.PPShow = { SHAPES, SONGS, unlockAudio: audio, stopMusic };
+  // 핑퐁앱 군무곡: 녹음 파일에서 측정한 박자(첫 소리 기준 초), 마디별 세기(0 조용 ~ 2 신남)
+  const APP_SONGS = {
+    rockstar: { name: 'Rock Star PingPong', ko: '록스타 핑퐁', color: '#f59f00', bpm: 103.4, fileSec: 54.7, end: 51.19,
+      levels: [1, 0, 1, 2, 2, 2, 1, 2, 2, 2, 0, 0, 1, 1, 0, 0, 0, 2, 2, 1, 0, 1],
+      beats: [0.07,0.697,1.324,1.927,2.531,3.135,3.762,4.342,5.016,5.596,6.177,6.757,7.338,8.011,8.591,9.172,9.729,10.31,10.89,11.471,12.028,12.585,13.166,13.746,14.303,14.884,15.441,16.022,16.579,17.16,17.74,18.321,18.878,19.435,20.016,20.596,21.153,21.734,22.314,22.872,23.406,23.986,24.567,25.17,25.751,26.331,26.912,27.492,28.073,28.653,29.234,29.814,30.395,30.975,31.556,32.136,32.74,33.344,33.948,34.528,35.109,35.689,36.27,36.85,37.431,38.011,38.592,39.172,39.753,40.333,40.914,41.471,42.051,42.632,43.236,43.816,44.42,45.0,45.604,46.208,46.788,47.392,47.996,48.599,49.18,49.737,50.318,50.898] },
+    bbanggoo: { name: 'BbanggooPingPong', ko: '빵구 핑퐁', color: '#fcc419', bpm: 136.0, fileSec: 19.8, end: 17.01,
+      levels: [0, 1, 2, 0, 2, 1, 2, 1, 2, 0],
+      beats: [0.081,0.522,0.964,1.405,1.869,2.31,2.752,3.193,3.634,4.075,4.516,4.957,5.422,5.863,6.304,6.745,7.187,7.628,8.069,8.533,8.975,9.416,9.857,10.298,10.739,11.18,11.622,12.086,12.527,12.968,13.41,13.851,14.292,14.733,15.174,15.615,16.057,16.498] },
+    pongpingpong: { name: 'PongPingPong', ko: '퐁핑퐁', color: '#ff8787', bpm: 117.5, fileSec: 22.8, end: 18.12,
+      levels: [2, 2, 1, 0, 2, 1, 1, 0, 0],
+      beats: [0.36,0.871,1.358,1.869,2.357,2.844,3.355,3.866,4.354,4.841,5.352,5.84,6.351,6.838,7.349,7.86,8.348,8.858,9.369,9.857,10.344,10.855,11.343,11.854,12.341,12.852,13.363,13.851,14.362,14.849,15.36,15.848,16.358,16.869,17.38,17.891] },
+  };
+
+  /* ---------- 음악 파일 보관 (이 노트북 브라우저 안에만 저장, 인터넷에 올리지 않음) ---------- */
+  const DBN = 'pingpong-web-music';
+  function idb() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open(DBN, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('songs');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+  }
+  async function dbGet(k) {
+    try { const db = await idb(); return await new Promise(r => { const q = db.transaction('songs').objectStore('songs').get(k); q.onsuccess = () => r(q.result || null); q.onerror = () => r(null); }); }
+    catch (e) { return null; }
+  }
+  async function dbPut(k, v) {
+    const db = await idb();
+    return new Promise((r, j) => { const t = db.transaction('songs', 'readwrite'); t.objectStore('songs').put(v, k); t.oncomplete = () => r(); t.onerror = () => j(t.error); });
+  }
+  async function dbDel(k) {
+    const db = await idb();
+    return new Promise(r => { const t = db.transaction('songs', 'readwrite'); t.objectStore('songs').delete(k); t.oncomplete = () => r(); });
+  }
+
+  // 파일을 읽어 길이와 "첫 소리" 위치를 찾음 (녹음 앞부분 무음이 달라도 박자가 맞도록)
+  async function analyzeFile(file) {
+    const ab = await audio().decodeAudioData((await file.arrayBuffer()).slice(0));
+    const ch = ab.getChannelData(0), sr = ab.sampleRate, win = Math.round(sr * 0.0116);
+    const rms = [];
+    for (let i = 0; i + win <= ch.length; i += win) { let s = 0; for (let j = i; j < i + win; j++) s += ch[j] * ch[j]; rms.push(Math.sqrt(s / win)); }
+    const sm = rms.map((_, i) => { let s = 0, n = 0; for (let k = i - 2; k <= i + 2; k++) if (k >= 0 && k < rms.length) { s += rms[k]; n++; } return s / n; });
+    const mx = Math.max(...sm);
+    const idx = sm.findIndex(v => v > mx * 0.05);
+    return { duration: ab.duration, onset: Math.max(0, idx) * win / sr };
+  }
+  async function saveMusic(id, file) {
+    const a = await analyzeFile(file);
+    await dbPut(id, { blob: file, name: file.name, type: file.type, onset: a.onset, duration: a.duration });
+    return a;
+  }
+  /** 여러 파일을 한꺼번에: 이름(rock/bbang/pong)이나 길이로 어느 곡인지 알아서 맞춤 */
+  async function addMusicFiles(files) {
+    const done = [], fail = [], used = new Set();
+    for (const f of files) {
+      let a;
+      try { a = await analyzeFile(f); } catch (e) { fail.push(f.name); continue; }
+      const n = f.name.toLowerCase();
+      let id = /rock/.test(n) ? 'rockstar' : /bbang|빵구/.test(n) ? 'bbanggoo' : /pongping|퐁핑/.test(n) ? 'pongpingpong' : null;
+      if (!id) {
+        let best = null, bd = 1e9;
+        for (const [k, v] of Object.entries(APP_SONGS)) { if (used.has(k)) continue; const dd = Math.abs(v.fileSec - a.duration); if (dd < bd) { bd = dd; best = k; } }
+        if (best && bd < 6) id = best;
+      }
+      if (!id) { fail.push(f.name); continue; }
+      used.add(id);
+      await dbPut(id, { blob: f, name: f.name, type: f.type, onset: a.onset, duration: a.duration });
+      done.push(APP_SONGS[id].ko);
+    }
+    return { done, fail };
+  }
+
+  /* ---------- 군무 안무: 마디 세기에 따라 동작 고르기 ---------- */
+  MOVE.Z = [-100, 100];
+  const PATTERNS = {
+    0: [['w', 'S', 'w', 'S'], ['S', 'w', 'S', 'w']],
+    1: [['F', 'F', 'B', 'B'], ['L', 'L', 'R', 'R'], ['F', 'B', 'F', 'B'], ['R', 'R', 'L', 'L']],
+    2: [['X', 'X', 'Z', 'Z'], ['L', 'R', 'L', 'R'], ['F', 'X', 'B', 'Z'], ['Z', 'Z', 'X', 'X']],
+  };
+  let curAudio = null;
+  const _stopMusic = stopMusic;
+  stopMusic = function () { _stopMusic(); if (curAudio) { try { curAudio.pause(); } catch (e) {} curAudio = null; } };
+
+  PingPong.prototype.danceApp = async function (id, o = {}) {
+    const song = APP_SONGS[id];
+    const B = song.beats;
+    const rec = o.silent ? null : await dbGet(id);
+    let el = null;
+    if (rec) {
+      el = new Audio(URL.createObjectURL(rec.blob));
+      el.preload = 'auto';
+      await new Promise(r => { el.oncanplaythrough = r; el.onerror = r; setTimeout(r, 3000); });
+      try { el.currentTime = rec.onset; } catch (e) {}
+    }
+    // 같이 시작: 다음 10초 정각 (최소 3초 뒤)
+    let startWall = Date.now() + 800;
+    if (o.sync) startWall = Math.ceil((Date.now() + 3000) / 10000) * 10000;
+    while (Date.now() < startWall) {
+      this._checkStop();
+      if (startWall - Date.now() > 900) o.onCount && o.onCount(Math.ceil((startWall - Date.now()) / 1000));
+      await this._sleep(Math.min(50, Math.max(1, startWall - Date.now())));
+    }
+    stopMusic();
+    if (el) { curAudio = el; try { await el.play(); } catch (e) { el = null; curAudio = null; } }
+    o.onCount && o.onCount(0);
+    const perf0 = performance.now();
+    const playing = () => el && !el.paused && !el.ended;
+    const songT = () => (playing() ? el.currentTime - rec.onset : (performance.now() - perf0) / 1000);
+
+    // 이벤트 목록 만들기
+    const ev = [];
+    for (let i = 0; i < B.length; i++) {
+      const bar = Math.floor(i / 4), lv = song.levels[Math.min(bar, song.levels.length - 1)];
+      const pats = PATTERNS[lv], pat = pats[bar % pats.length];
+      const m = pat[i % 4];
+      const next = B[i + 1] !== undefined ? B[i + 1] : B[i] + 60 / song.bpm;
+      if (m === 'w') { ev.push({ t: B[i], w: MOVE.L }); ev.push({ t: (B[i] + next) / 2, w: MOVE.R }); }
+      else ev.push({ t: B[i], w: MOVE[m] || MOVE.S });
+      ev.push({ t: B[i], led: i % 2 ? '#ffffff' : RAINBOW[Math.floor(i / 2) % RAINBOW.length] });
+      if (i % 4 === 0 && window.PP_PRESETS) ev.push({ t: B[i], face: window.PP_PRESETS[FACES[bar % FACES.length]] });
+    }
+    const lastBeat = B[B.length - 1] + 60 / song.bpm;
+    ev.push({ t: lastBeat, w: MOVE.S, led: song.color });
+    ev.sort((a, b) => a.t - b.t);
+
+    this._dw = null;
+    const waitFor = async (t) => {
+      while (songT() < t - 0.008) {
+        if (this.stopped || !this.connected) { stopMusic(); throw new PingPong.StopError(); }
+        await this._sleep(5);
+      }
+    };
+    try {
+      for (const e of ev) {
+        await waitFor(e.t);
+        if (e.w) this._fireWheels(...e.w);
+        if (e.led) this._fireLED(e.led);
+        if (e.face) for (let c = 0; c < Math.min(2, this.count); c++) this._write(matrixBytes(c, e.face));
+      }
+      await waitFor(song.end);
+      while (playing()) { if (this.stopped) break; await this._sleep(50); }
+    } finally {
+      this._dw = null;
+      if (curAudio === el) stopMusic();
+    }
+  };
+
+  window.PPShow = { SHAPES, SONGS, APP_SONGS, unlockAudio: audio, stopMusic: () => stopMusic(), addMusicFiles, saveMusic, musicInfo: dbGet, deleteMusic: dbDel };
 })();

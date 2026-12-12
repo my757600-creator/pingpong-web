@@ -399,12 +399,53 @@
     const b = document.createElement('button');
     b.className = 'dancebtn';
     b.innerHTML = `<span class="disc" style="background:${so.color}">♪</span><span><b>${so.name}</b><small>${so.desc}</small></span>`;
-    b.onclick = () => runShow(b, () => bot.dance(id, {
-      sync: $('#chkSync').checked,
-      onCount: (sec) => { const c = $('#countdown'); c.classList.remove('hidden'); c.textContent = sec > 0 ? `${sec}초 뒤 시작!` : '시작!'; },
-    }));
+    b.onclick = () => runShow(b, () => bot.dance(id, danceOpts()));
     $('#danceBtns').appendChild(b);
   }
+  // 핑퐁앱 군무곡
+  const danceOpts = () => ({
+    sync: $('#chkSync').checked,
+    onCount: (sec) => { const c = $('#countdown'); c.classList.remove('hidden'); c.textContent = sec > 0 ? `${sec}초 뒤 시작!` : '시작!'; },
+  });
+  async function renderAppSongs() {
+    const box = $('#appDanceBtns');
+    box.innerHTML = '';
+    for (const [id, so] of Object.entries(PPShow.APP_SONGS)) {
+      const rec = await PPShow.musicInfo(id);
+      const b = document.createElement('button');
+      b.className = 'dancebtn';
+      b.innerHTML = `<span class="disc" style="background:${so.color}">♪</span>
+        <span><b>${so.name}</b><small>${so.ko} · ${Math.round(so.end)}초 · ${Math.round(so.bpm)} BPM</small>
+        <span class="mstate ${rec ? 'ok' : 'no'}">${rec ? '🎵 음악 있음' : '🔇 음악 없음 — 로봇만 춤춰요'}</span></span>
+        <span class="mfile" title="이 곡의 음악 파일 고르기">${rec ? '파일 바꾸기' : '파일 넣기'}</span>`;
+      b.querySelector('.mfile').onclick = (e) => { e.stopPropagation(); pickMusic(id); };
+      b.onclick = () => runShow(b, () => bot.dance(id, danceOpts()));
+      box.appendChild(b);
+    }
+  }
+  const musicInput = $('#musicInput');
+  let pickFor = null;
+  function pickMusic(id) { pickFor = id || null; musicInput.multiple = !id; musicInput.click(); }
+  $('#btnAddMusic').onclick = () => pickMusic(null);
+  musicInput.onchange = async () => {
+    const files = [...musicInput.files];
+    musicInput.value = '';
+    if (!files.length) return;
+    try {
+      PPShow.unlockAudio();
+      if (pickFor) {
+        await PPShow.saveMusic(pickFor, files[0]);
+        toast(`${PPShow.APP_SONGS[pickFor].name} 음악을 넣었어요`);
+      } else {
+        const r = await PPShow.addMusicFiles(files);
+        if (r.done.length) toast(`음악을 넣었어요: ${r.done.join(', ')}`);
+        if (r.fail.length) toast(`어느 곡인지 모르는 파일: ${r.fail.join(', ')} — 곡 옆 [파일 넣기]로 골라 주세요`, true);
+      }
+    } catch (e) { toast('음악 파일을 읽지 못했어요: ' + e.message, true); }
+    renderAppSongs();
+  };
+  renderAppSongs();
+
   $('#btnShowStop').onclick = stop;
   buildShow();
 
