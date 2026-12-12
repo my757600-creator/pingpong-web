@@ -452,29 +452,21 @@
    * 모든 동작을 "정확한 바퀴 스텝 수" 명령으로 → 오토카가 차지하는 공간이 30cm를 넘지 않음
    *   제자리 회전(S/T/K/Z), 3cm 찌르기 후 제자리(J), 반지름 7cm 원(정방향 → 같은 원을 되감기)
    * 각 동작의 속도 = 남은 박자 시간 안에 끝나도록 계산 → 음악이 빠르면 빠르게, 느리면 느리게 */
-  // 연속 회전 방식(통통 디스코와 같은 방식): sp=속도(-100~100), w=[왼쪽, 오른쪽], f=박자 안 시작, d=움직이는 길이(박자 비율)
-  const SPIN = (dir, d) => ({ f: 0, d, w: [100 * dir, -100 * dir] });
-  const BEAT_MOVES = {
-    'S+': [SPIN(1, 0.72)], 'S-': [SPIN(-1, 0.72)],
-    'T+': [SPIN(1, 0.36)], 'T-': [SPIN(-1, 0.36)],
-    'X2': [{ ...SPIN(1, 0.3) }, { ...SPIN(1, 0.3), f: 0.5 }],
-    'J': [{ f: 0, d: 0.2, w: [100, 100] }, { f: 0.5, d: 0.2, w: [-100, -100] }],
-    'K': [{ ...SPIN(1, 0.2) }, { ...SPIN(-1, 0.2), f: 0.5 }],
-    'Z': [{ ...SPIN(1, 0.3) }, { ...SPIN(-1, 0.3), f: 0.5 }],
-    'P': [{ f: 0, d: 1, pose: 1 }],
-    'FIN': [{ f: 0, d: 1, fin: 1 }],
-  };
-  const BAR = {
-    A: ['S+', 'S+', 'J', 'J'], B: ['K', 'K', 'S-', 'S-'], C: ['T+', 'T-', 'T-', 'T+'], D: ['J', 'S+', 'S-', 'J'],
-    F: ['Z', 'Z', 'X2', 'X2'], G: ['S+', 'S-', 'S+', 'S-'], SP: ['S+', 'S+', 'S+', 'S+'], TICK: ['T+', 'T+', 'T+', 'T+'],
+  /* ---------- 군무 안무 (v3: 반짝 질주처럼 박자 내내 쉬지 않고 움직이기) ----------
+   * 한 박자 = 한 동작, 다음 박자까지 계속 움직임 (연속 회전 방식)
+   *   X 오른쪽 빠른 회전, Y 왼쪽 빠른 회전, L/R 꺾기 회전, F/B 앞·뒤(항상 짝으로 → 제자리), w 흔들기(반 박자씩)
+   * 앞뒤 이동 속도는 한 박자에 약 10cm가 되도록 박자 길이로 계산 → 빠른 곡일수록 빠름, 공간은 30cm 안 */
+  const BARS = {
+    p1: ['X', 'X', 'Y', 'Y'], p2: ['F', 'B', 'F', 'B'], p3: ['w', 'w', 'w', 'w'], p4: ['L', 'R', 'L', 'R'],
+    p5: ['X', 'Y', 'F', 'B'], p6: ['R', 'R', 'L', 'L'], p7: ['w', 'X', 'w', 'Y'], p8: ['X', 'X', 'X', 'X'],
   };
   const CHOREO = {
-    // 51초: 인트로 → 신나는 부분(빠른 회전) → 쉼 → 느린 부분(작은 원 돌기·되감기) → 고조 → 피날레
-    rockstar: [BAR.TICK, ['K', 'K', 'J', 'J'], BAR.A, BAR.B, BAR.D, BAR.F, BAR.A, BAR.B, BAR.G, BAR.SP,
-      ['P', 'K', 'P', 'P'], 'CF2', null, 'CB2', null, 'CF2', null, 'CB2', null,
-      ['T+', 'T-', 'S+', 'S-'], ['P', 'S+', 'S+', 'J'], ['S+', 'S-', 'S+', 'FIN']],
-    bbanggoo: [['P', 'K', 'K', 'P'], BAR.A, BAR.D, BAR.B, BAR.F, BAR.A, BAR.G, BAR.D, BAR.SP, ['S+', 'FIN']],
-    pongpingpong: [BAR.TICK, BAR.D, BAR.A, BAR.F, BAR.B, BAR.G, BAR.A, BAR.C, ['S+', 'S+', 'P', 'FIN']],
+    // 51초: 인트로 → 신나는 부분 → 쉼 → 느린 부분(원 돌기·되감기) → 고조 → 피날레
+    rockstar: [BARS.p4, BARS.p3, BARS.p1, BARS.p2, BARS.p5, BARS.p4, BARS.p7, BARS.p6, BARS.p2, BARS.p8,
+      ['S', 'w', 'S', 'w'], 'CF', 'CB', 'CF', 'CB', 'CF', 'CB', 'CF', 'CB',
+      BARS.p5, BARS.p1, ['X', 'X', 'X', 'FIN']],
+    bbanggoo: [BARS.p3, BARS.p1, BARS.p2, BARS.p5, BARS.p4, BARS.p7, BARS.p2, BARS.p6, BARS.p8, ['X', 'FIN']],
+    pongpingpong: [BARS.p4, BARS.p1, BARS.p2, BARS.p7, BARS.p5, BARS.p3, BARS.p6, BARS.p2, ['X', 'X', 'Y', 'FIN']],
   };
   const PALETTE = {
     rockstar: ['#ff0000', '#ff7f00', '#ffff00', '#ff00ff', '#ff3300', '#ffcc00'],
@@ -496,51 +488,48 @@
 
   function buildChoreo(id, info, hw) {
     const song = APP_SONGS[id], B = song.beats, plan = CHOREO[id], pal = PALETTE[id];
-    const k = info.moveK || 24.44444, tk = info.turnK || 2.14;
     const beatLen = (i) => (B[i + 1] !== undefined ? B[i + 1] - B[i] : 60 / song.bpm);
+    const CMPS = 9.9 / (info.moveK || 24.44444);              // 속도 1당 cm/s (연속 회전: 초당 9.9×속도 걸음)
     const ev = [];
-    let totalRot = 0;
     const heart = window.PP_PRESETS ? window.PP_PRESETS['하트'] : MX.ring;
     for (let bar = 0; bar < plan.length; bar++) {
       const i0 = bar * 4;
       if (i0 >= B.length) break;
-      const p = plan[bar];
-      const nBeats = Math.min(4, B.length - i0);
-      if (p === null) continue;                 // 앞 마디의 긴 동작이 이어지는 중
-      if (p === 'CF2' || p === 'CB2') {
-        // 느린 부분: 두 마디에 걸쳐 천천히 원 한 바퀴 (반지름 2cm, 안쪽 바퀴는 살짝 뒤로) → 전체 지름 약 19cm
-        // 정방향(CF2)으로 돈 뒤 같은 원을 되감기(CB2) → 자리를 벗어나지 않음
-        // 두 바퀴 속도 비율 = (R+반폭):(R-반폭) → 원 크기는 속도 비율로만 정해짐 (반지름 2cm, 지름 약 20cm)
-        const R = 2, ratio = (R - hw) / (R + hw), sg = p === 'CF2' ? 1 : -1;
-        const nb = Math.min(8, B.length - i0);
+      const p = plan[bar], nb = Math.min(4, B.length - i0);
+      if (p === 'CF' || p === 'CB') {
+        // 원: 두 바퀴 속도 비율로 반지름 2cm(지름 약 20cm) 원, 한 마디에 한 바퀴. CB는 같은 원을 되감기
+        const R = 2, ratio = (R - hw) / (R + hw), sg = p === 'CF' ? 1 : -1;
         let dur = 0; for (let j = 0; j < nb; j++) dur += beatLen(i0 + j);
-        const outerSp = 28;   // 두 마디에 약 한 바퀴 (천천히)
-        ev.push({ t: B[i0], w: [sg * outerSp, sg * Math.round(outerSp * ratio)] });
-        ev.push({ t: B[i0] + dur * 0.97, w: [0, 0] });
-        ev.push({ t: B[i0], face: [heart, heart] });
+        const outerSp = Math.min(100, Math.round(2 * Math.PI * (R + hw) / dur / CMPS));
+        ev.push({ t: B[i0], w: [sg * outerSp, sg * Math.round(outerSp * ratio)], face: [heart, heart] });
         for (let j = 0; j < nb; j++) ev.push({ t: B[i0 + j], led: [pal[(i0 + j) % pal.length], pal[(i0 + j + 3) % pal.length]] });
-        for (let j = 0; j < nb; j += 2) ev.push({ t: B[i0 + j], face: j % 4 ? [MX.ring, MX.ring] : [heart, heart] });
+        if (nb > 2) ev.push({ t: B[i0 + 2], face: [MX.ring, MX.ring] });
         continue;
       }
       const f = MX[BAR_FACES[bar % BAR_FACES.length]];
       ev.push({ t: B[i0], face: [f, f] });
-      for (let j = 0; j < nBeats && j < p.length; j++) {
-        const i = i0 + j, bl = beatLen(i);
-        const c0 = pal[i % pal.length], c1 = pal[(i + 2) % pal.length];
-        ev.push({ t: B[i], led: [c0, c1] });
-        for (const m of BEAT_MOVES[p[j]] || []) {
-          const t = B[i] + m.f * bl, dur = m.d * bl;
-          if (m.w) { ev.push({ t, w: m.w }); ev.push({ t: t + dur, w: [0, 0] }); }
-          if (m.pose) { ev.push({ t, led: ['#ffffff', '#ffffff'], face: [MX.full, MX.full] }); ev.push({ t: t + bl * 0.5, led: [c0, c1], face: [MX.dot, MX.dot] }); }
-          if (m.fin) {
-            // 마지막엔 처음 방향(앞)을 보도록 회전하고 멈춤
-            ev.push({ t, w: [100, -100] }); ev.push({ t: t + bl * 0.72, w: [0, 0] });   // 마지막 한 바퀴 돌고
-            ev.push({ t: t + bl * 0.95, stop: 1, led: [song.color, song.color], face: [heart, heart] });
-            ev.push({ t, led: ['#ffffff', '#ffffff'], face: [MX.full, MX.full] });
-          }
+      for (let j = 0; j < nb && j < p.length; j++) {
+        const i = i0 + j, bl = beatLen(i), t = B[i], m = p[j];
+        const fb = Math.min(100, Math.max(30, Math.round(10 / bl / CMPS)));   // 한 박자에 약 10cm
+        ev.push({ t, led: [pal[i % pal.length], pal[(i + 2) % pal.length]] });
+        switch (m) {
+          case 'X': ev.push({ t, w: [100, -100] }); break;
+          case 'Y': ev.push({ t, w: [-100, 100] }); break;
+          case 'R': ev.push({ t, w: [80, -80] }); break;
+          case 'L': ev.push({ t, w: [-80, 80] }); break;
+          case 'F': ev.push({ t, w: [fb, fb] }); break;
+          case 'B': ev.push({ t, w: [-fb, -fb] }); break;
+          case 'w': ev.push({ t, w: [-90, 90] }); ev.push({ t: t + bl / 2, w: [90, -90], led: ['#ffffff', '#ffffff'] }); break;
+          case 'S': ev.push({ t, w: [0, 0], led: ['#ffffff', '#ffffff'], face: [MX.full, MX.full] }); break;
+          case 'FIN':
+            ev.push({ t, w: [100, -100], led: ['#ffffff', '#ffffff'], face: [MX.full, MX.full] });
+            ev.push({ t: t + bl * 0.9, stop: 1, led: [song.color, song.color], face: [heart, heart] });
+            break;
         }
       }
     }
+    const lastT = B[B.length - 1] + beatLen(B.length - 1);
+    ev.push({ t: lastT, stop: 1 });
     ev.sort((a, b) => a.t - b.t);
     return ev;
   }
