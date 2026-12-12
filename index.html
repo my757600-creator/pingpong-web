@@ -8,14 +8,14 @@
   <link rel="manifest" href="manifest.json">
   <script>
     // 새 버전이 올라오면 저장된 옛 화면 대신 새 화면으로 자동으로 바꿈 (깃허브 페이지는 10분까지 옛 파일을 보여줄 수 있음)
-    window.PP_VERSION = '10';
+    window.PP_VERSION = '11';
     document.addEventListener('DOMContentLoaded', () => { const t = document.getElementById('verTag'); if (t) t.textContent = 'v' + window.PP_VERSION; });
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
       if (j.v !== window.PP_VERSION && !location.search.includes('r=' + j.v)) location.replace(location.pathname + '?r=' + j.v + location.hash);
     }).catch(() => {});
   </script>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=10">
+  <link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body>
   <header class="topbar">
@@ -213,9 +213,9 @@
   <script src="lib/blockly/javascript_compressed.js"></script>
   <script src="lib/blockly/python_compressed.js"></script>
   <script src="lib/blockly/msg/ko.js"></script>
-  <script src="js/pingpong.js?v=10"></script>
-  <script src="js/show.js?v=10"></script>
-  <script src="js/blocks.js?v=10"></script>
-  <script src="js/app.js?v=10"></script>
+  <script src="js/pingpong.js?v=11"></script>
+  <script src="js/show.js?v=11"></script>
+  <script src="js/blocks.js?v=11"></script>
+  <script src="js/app.js?v=11"></script>
 </body>
 </html>

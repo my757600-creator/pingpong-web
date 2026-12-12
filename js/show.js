@@ -308,7 +308,8 @@
 
   // 핑퐁앱 군무곡: 녹음 파일에서 측정한 박자(첫 소리 기준 초), 마디별 세기(0 조용 ~ 2 신남)
   const APP_SONGS = {
-    rockstar: { name: 'Rock Star PingPong', ko: '록스타 핑퐁', color: '#f59f00', bpm: 103.4, fileSec: 54.7, end: 51.19,
+    rockstar: { hits: [3.715,4.284,4.981,5.143,5.282,5.422,5.561,5.712,6.269,6.699,7.268,7.558,7.697,7.976,8.266,8.556,8.986,9.543,9.845,9.996,10.252,10.565,10.844,11.273,11.842,12.132,12.55,12.829,13.119,13.409,13.851,14.129,14.269,14.42,14.559,14.698,14.837,15.406,15.836,16.416,16.695,16.846,17.125,17.415,17.694,18.123,18.692,18.982,19.377,19.69,19.981,20.41,20.968,21.269,21.687,21.978,22.256,22.546,22.848,22.988,23.359,23.603,23.847,24.102,24.334,24.543,48.414,48.715,48.855,48.994,49.133,49.691,50.004,50.561],
+      name: 'Rock Star PingPong', ko: '록스타 핑퐁', color: '#f59f00', bpm: 103.4, fileSec: 54.7, end: 51.19,
       levels: [1, 0, 1, 2, 2, 2, 1, 2, 2, 2, 0, 0, 1, 1, 0, 0, 0, 2, 2, 1, 0, 1],
       beats: [0.07,0.697,1.324,1.927,2.531,3.135,3.762,4.342,5.016,5.596,6.177,6.757,7.338,8.011,8.591,9.172,9.729,10.31,10.89,11.471,12.028,12.585,13.166,13.746,14.303,14.884,15.441,16.022,16.579,17.16,17.74,18.321,18.878,19.435,20.016,20.596,21.153,21.734,22.314,22.872,23.406,23.986,24.567,25.17,25.751,26.331,26.912,27.492,28.073,28.653,29.234,29.814,30.395,30.975,31.556,32.136,32.74,33.344,33.948,34.528,35.109,35.689,36.27,36.85,37.431,38.011,38.592,39.172,39.753,40.333,40.914,41.471,42.051,42.632,43.236,43.816,44.42,45.0,45.604,46.208,46.788,47.392,47.996,48.599,49.18,49.737,50.318,50.898] },
     bbanggoo: { name: 'BbanggooPingPong', ko: '빵구 핑퐁', color: '#fcc419', bpm: 136.0, fileSec: 19.8, end: 17.01,
@@ -485,7 +486,77 @@
   };
   const BAR_FACES = ['star', 'x', 'box', 'right', 'left', 'dot', 'ring', 'x'];
 
+  /* Rock Star 전용: 실제 드럼 소리가 나는 순간마다 동작을 바꿈 (곡 빠르기가 바뀌어도 그대로 따라감)
+   *   0~3.7초 인트로(드럼 없음) 천천히 좌우 훑기 → 4~23초 드럼마다 빠른 동작 → 23~25초 드럼 필인 스냅
+   *   25~42초 드럼 없는 느린 부분: 원 돌기·되감기 → 42~47초 점점 빨라지는 회전 → 잠깐 멈춤 → 48~51초 피날레 */
+  function buildRock(song, info, hw) {
+    const CMPS = 9.9 / (info.moveK || 24.44444);
+    const ev = [], H = song.hits;
+    const heart = window.PP_PRESETS ? window.PP_PRESETS['하트'] : MX.ring;
+    const W = (t, l, r) => ev.push({ t, w: [l, r] });
+    // 드럼 구간의 소리 순간을 묶기: 0.26초보다 가까운 소리(드럼 롤)는 하나로 → 롤은 빠른 회전
+    const group = (a, b) => {
+      const src = H.filter(x => x >= a && x < b), out = [];
+      for (const x of src) {
+        const last = out[out.length - 1];
+        if (last && x - last.t < 0.26) last.n++; else out.push({ t: x, n: 1 });
+      }
+      return out;
+    };
+    ev.push({ t: 0, led: [song.color, song.color], face: [MX.star, MX.star] });
+    // 인트로: 천천히 왼쪽·오른쪽 훑기
+    W(0, -35, 35); W(1.85, 35, -35); W(3.6, 0, 0);
+    // 드럼 구간: 소리마다 동작 (앞뒤는 항상 짝, 거리 약 9cm)
+    const seq = ['X', 'Y', 'F', 'B', 'R', 'L', 'w', 'F', 'B', 'X', 'Y', 'w'];
+    let k = 0, fbPending = null;
+    const drum = (a, b, endT) => {
+      const g = group(a, b);
+      for (let i = 0; i < g.length; i++) {
+        const t = g[i].t, next = i + 1 < g.length ? g[i + 1].t : endT, gap = Math.max(0.12, next - t);
+        let m = g[i].n >= 3 ? 'X' : seq[k++ % seq.length];
+        if (fbPending && m !== 'B') m = 'B';               // 앞으로 갔으면 다음은 꼭 뒤로
+        const fb = Math.min(100, Math.max(25, Math.round(9 / gap / CMPS)));
+        switch (m) {
+          case 'X': W(t, 100, -100); break;
+          case 'Y': W(t, -100, 100); break;
+          case 'R': W(t, 100, -100); break;
+          case 'L': W(t, -100, 100); break;
+          case 'F': W(t, fb, fb); fbPending = { d: 9 }; break;
+          case 'B': W(t, -fb, -fb); fbPending = null; break;
+          case 'w': W(t, -100, 100); W(t + gap / 2, 100, -100); break;
+        }
+      }
+      if (fbPending) { const t = endT; W(t, -60, -60); W(t + 9 / (60 * CMPS), 0, 0); fbPending = null; }
+    };
+    drum(3.6, 23.2, 23.3);
+    // 필인: 소리마다 좌우 스냅
+    group(23.2, 24.7).forEach((h, i) => W(h.t, i % 2 ? -100 : 100, i % 2 ? 100 : -100));
+    W(24.75, 0, 0);
+    ev.push({ t: 24.75, face: [MX.full, MX.full] });
+    // 느린 부분 25.2~41.7초: 반지름 8cm 원 4번 (정방향·되감기 번갈아), 원 한 바퀴 약 4.1초
+    {
+      const R = 8, ratio = (R - hw) / (R + hw), t0 = 25.2, t1 = 41.7, n = 4, dur = (t1 - t0) / n;
+      const outerSp = Math.min(100, Math.round(2 * Math.PI * (R + hw) / dur / CMPS));
+      ev.push({ t: t0, face: [heart, heart] });
+      for (let i = 0; i < n; i++) { const sg = i % 2 ? -1 : 1; W(t0 + i * dur, sg * outerSp, sg * Math.round(outerSp * ratio)); }
+      W(t1, 0, 0);
+    }
+    // 고조 41.7~46.7초: 점점 빨라지는 회전
+    [30, 45, 60, 80, 100].forEach((sp, i) => W(41.7 + i, sp, -sp));
+    W(46.7, 0, 0);
+    ev.push({ t: 46.7, face: [MX.full, MX.full] });
+    // 피날레: 드럼마다 빠른 동작 → 마지막 회전 후 멈춤
+    const fin = group(48.3, 51.5);
+    fin.forEach((h, i) => { if (i < fin.length - 1) W(h.t, i % 2 ? -100 : 100, i % 2 ? 100 : -100); });
+    const lastHit = fin.length ? fin[fin.length - 1].t : 50.5;
+    W(lastHit, 100, -100);
+    ev.push({ t: song.end - 0.05, stop: 1, face: [heart, heart] });
+    ev.sort((a, b) => a.t - b.t);
+    return ev;
+  }
+
   function buildChoreo(id, info, hw) {
+    if (APP_SONGS[id].hits) return buildRock(APP_SONGS[id], info, hw);
     const song = APP_SONGS[id], B = song.beats, plan = CHOREO[id], pal = PALETTE[id];
     const beatLen = (i) => (B[i + 1] !== undefined ? B[i + 1] - B[i] : 60 / song.bpm);
     const CMPS = 9.9 / (info.moveK || 24.44444);              // 속도 1당 cm/s (연속 회전: 초당 9.9×속도 걸음)
