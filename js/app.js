@@ -1,0 +1,466 @@
+/* 핑퐁로봇 웹 코딩 - 화면 동작 */
+(function () {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => document.querySelectorAll(s);
+  const STORAGE_KEY = 'pingpong-web-project';
+  const MODEL_KEY = 'pingpong-web-model';
+  const GID_KEY = 'pingpong-web-groupid';
+  const bot = new PingPong();
+  window.bot = bot; // 블록 메뉴·개발자 도구에서 사용
+
+  const lsGet = (k, d = '') => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+  /* ---------------- 알림 ---------------- */
+  let toastTimer;
+  function toast(msg, isError = false) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.toggle('error', isError);
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+  }
+
+  /* ---------------- 모델 ---------------- */
+  const savedModel = lsGet(MODEL_KEY, 'g1');
+  bot.setModel(PingPong.MODELS[savedModel] ? savedModel : 'g1');
+  bot.groupId = (lsGet(GID_KEY, '00') || '00').padStart(2, '0').slice(0, 2);
+
+  /* ---------------- 블록 작업공간 ---------------- */
+  const workspace = Blockly.inject('blocklyDiv', {
+    toolbox: PP_buildToolbox(bot.model),
+    media: 'lib/blockly/media/',
+    renderer: 'zelos',
+    grid: { spacing: 24, length: 3, colour: '#dde3ee', snap: true },
+    zoom: { controls: true, wheel: true, startScale: 0.8, maxScale: 2, minScale: 0.4, scaleSpeed: 1.15 },
+    trashcan: true,
+    move: { scrollbars: true, drag: true, wheel: false },
+  });
+
+  const N = (n) => ({ shadow: { type: 'math_number', fields: { NUM: n } } });
+  function defaultProject(model) {
+    const info = PingPong.MODELS[model];
+    const chain = (list) => list.reduceRight((next, b) => (next ? { ...b, next: { block: next } } : b), null);
+    const list = [{ type: 'pp_led', fields: { CUBE: info.count > 1 ? 'all' : '1', COLOR: '#00ff00' } },
+      { type: 'pp_matrix', fields: { CUBE: '1', ANGLE: '0', M: PP_PRESETS['웃음'] } }];
+    if (info.robot) {
+      list.push({ type: 'pp_robot_move', fields: { DIR: '1' }, inputs: { CM: N(10) } },
+        { type: 'pp_robot_rotate', fields: { DIR: 'right' }, inputs: { DEG: N(90) } });
+    } else {
+      list.push({ type: 'pp_motor_angle', fields: { CUBE: info.count > 1 ? 'all' : '1', DIR: '1' }, inputs: { DEG: N(90) } });
+    }
+    list.push({ type: 'pp_note', fields: { CUBE: '1', NOTE: '60' }, inputs: { BEATS: N(1) } });
+    return { app: 'pingpong-web', model,
+      workspace: { blocks: { languageVersion: 0, blocks: [{ type: 'pp_start', x: 60, y: 60, next: { block: chain(list) } }] } } };
+  }
+
+  function loadWorkspace(json) {
+    workspace.clear();
+    try { Blockly.serialization.workspaces.load(json, workspace); }
+    catch (e) { console.error(e); toast('파일을 읽지 못했어요', true); }
+    PP_refreshCubeFields(workspace);
+  }
+  const saveJSON = () => ({ app: 'pingpong-web', model: bot.model, workspace: Blockly.serialization.workspaces.save(workspace) });
+
+  function applyModel(model, { keepBlocks = true } = {}) {
+    const cur = keepBlocks ? Blockly.serialization.workspaces.save(workspace) : null;
+    bot.setModel(model);
+    lsSet(MODEL_KEY, model);
+    $('#modelLabel').textContent = bot.info.name;
+    workspace.updateToolbox(PP_buildToolbox(model));
+    if (cur) loadWorkspace(cur);
+    buildRemote();
+    buildSensorCards();
+    renderModelGrid();
+  }
+
+  // 시작할 때 불러오기
+  try {
+    const saved = JSON.parse(lsGet(STORAGE_KEY, 'null'));
+    if (saved && saved.workspace) {
+      if (saved.model && PingPong.MODELS[saved.model]) { bot.setModel(saved.model); workspace.updateToolbox(PP_buildToolbox(saved.model)); }
+      loadWorkspace(saved.workspace);
+    } else loadWorkspace(defaultProject(bot.model).workspace);
+  } catch (e) { loadWorkspace(defaultProject(bot.model).workspace); }
+  $('#modelLabel').textContent = bot.info.name;
+
+  let saveTimer;
+  workspace.addChangeListener((e) => {
+    if (e.type === Blockly.Events.BLOCK_CREATE) PP_refreshCubeFields(workspace);
+    if (e.isUiEvent) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { lsSet(STORAGE_KEY, JSON.stringify(saveJSON())); updateCode(); }, 300);
+  });
+  // 도구 상자 블록도 큐브 1개면 "큐브 1" 숨기기
+  workspace.addChangeListener((e) => {
+    if (e.type === Blockly.Events.TOOLBOX_ITEM_SELECT) setTimeout(() => {
+      const f = workspace.getToolbox()?.getFlyout()?.getWorkspace();
+      if (f) { PP_refreshCubeFields(f); workspace.getToolbox().getFlyout().reflow?.(); }
+    }, 0);
+  });
+
+  /* ---------------- 실행 / 정지 ---------------- */
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+  let running = false;
+  const rgb = (r, g, b) => '#' + [r, g, b].map(x => ('0' + Math.max(0, Math.min(255, Math.round(Number(x) || 0))).toString(16)).slice(-2)).join('');
+
+  async function run() {
+    if (running) return;
+    if (!bot.connected) { toast('먼저 [핑퐁 연결] 버튼을 눌러 주세요', true); return; }
+    const { code, threads } = PP_CODE.javascript(workspace);
+    if (!threads) { toast('"▶ 시작하기를 클릭했을 때" 블록 아래에 블록을 붙여 주세요', true); return; }
+    running = true;
+    $('#btnRun').classList.add('running');
+    bot.begin();
+    const trap = async () => { if (bot.stopped) throw new PingPong.StopError(); await new Promise(r => setTimeout(r, 10)); };
+    const hl = async (id) => { if (bot.stopped) throw new PingPong.StopError(); workspace.highlightBlock(id); };
+    const stopAll = async () => { await stop(); throw new PingPong.StopError(); };
+    try {
+      const fn = new AsyncFunction('pp', '__trap', '__hl', '__stopAll', '__rgb', code);
+      await fn(bot, trap, hl, stopAll, rgb);
+    } catch (e) {
+      if (!(e instanceof PingPong.StopError) && e.message !== 'STOP') {
+        console.error(e, '\n' + code);
+        toast('실행 오류: ' + e.message, true);
+      }
+    } finally {
+      running = false;
+      $('#btnRun').classList.remove('running');
+      workspace.highlightBlock(null);
+    }
+  }
+  async function stop() {
+    await bot.stopAll();
+    workspace.highlightBlock(null);
+  }
+  $('#btnRun').onclick = run;
+  $('#btnStop').onclick = stop;
+
+  /* ---------------- 연결 ---------------- */
+  const btnConnect = $('#btnConnect');
+  if (!PingPong.canUSB() && !PingPong.canBLE()) $('#unsupported').classList.remove('hidden');
+  if (!PingPong.canUSB()) { $('#btnUSB').disabled = true; $('#btnUSB small').textContent = '이 브라우저는 USB 동글을 지원하지 않아요 (PC 크롬·엣지·웨일 필요)'; }
+  if (!PingPong.canBLE()) { $('#btnBLE').disabled = true; $('#btnBLE small').textContent = '이 브라우저는 블루투스를 지원하지 않아요'; }
+
+  function renderModelGrid() {
+    const g = $('#modelGrid');
+    g.innerHTML = '';
+    for (const [id, m] of Object.entries(PingPong.MODELS)) {
+      const b = document.createElement('button');
+      b.className = 'modelbtn' + (id === bot.model ? ' active' : '');
+      b.innerHTML = `<span class="cubes">${'▣'.repeat(m.count)}</span><b>${m.name}</b><small>${m.robot ? '큐브 ' + m.count + '개 · 바퀴 블록' : '기본 블록'}</small>`;
+      b.onclick = async () => {
+        if (id === bot.model) return;
+        if (bot.connected || bot.linked) {
+          if (!confirm('로봇 종류를 바꾸려면 연결을 끊어야 해요. 끊을까요?')) return;
+          await bot.disconnect(true);
+        }
+        applyModel(id);
+        toast(`로봇 종류: ${m.name}`);
+      };
+      g.appendChild(b);
+    }
+  }
+  renderModelGrid();
+
+  const gidInput = $('#groupId');
+  gidInput.value = bot.groupId;
+  gidInput.addEventListener('input', () => { gidInput.value = gidInput.value.replace(/\D/g, '').slice(0, 2); });
+  gidInput.addEventListener('change', () => {
+    bot.groupId = (gidInput.value || '0').padStart(2, '0');
+    gidInput.value = bot.groupId;
+    lsSet(GID_KEY, bot.groupId);
+  });
+
+  const openConnect = () => { renderModelGrid(); $('#connectModal').classList.remove('hidden'); };
+  $('#btnModel').onclick = openConnect;
+  $$('[data-close]').forEach(b => b.onclick = () => $('#' + b.dataset.close).classList.add('hidden'));
+
+  function setConnectLabel() {
+    if (bot.connected) return;
+    $('#connectLabel').textContent = '핑퐁 연결';
+  }
+
+  // 진행 창
+  function showProgress(title, text, hint) {
+    $('#progressModal').classList.remove('hidden');
+    $('#pgTitle').textContent = title;
+    $('#pgText').textContent = text || '';
+    $('#pgHint').innerHTML = hint || '';
+  }
+  function drawCubes(got, need) {
+    $('#pgCubes').innerHTML = Array.from({ length: need }, (_, i) =>
+      `<span class="cube ${i < got ? 'ok' : (i === got ? 'now' : '')}">${i + 1}</span>`).join('');
+  }
+  const hideProgress = () => $('#progressModal').classList.add('hidden');
+  $('#pgCancel').onclick = () => { bot.cancelConnect(); hideProgress(); btnConnect.classList.remove('busy'); setConnectLabel(); };
+
+  bot.addEventListener('status', (e) => {
+    const d = e.detail;
+    if (d.step === 'press') {
+      drawCubes(0, bot.count);
+      showProgress('큐브 연결', '1번 큐브의 노란 버튼을 두 번 눌러 주세요',
+        `큐브 전원이 켜져 있어야 해요. 그룹 ID: <b>${bot.groupId}</b><br>여러 번 눌러도 안 되면 큐브를 껐다 켜 보세요.`);
+    } else if (d.step === 'multi') {
+      drawCubes(d.got, d.need);
+      showProgress('큐브 연결', `${d.got + 1}번 큐브의 노란 버튼을 두 번 눌러 주세요`,
+        `연결된 큐브: ${d.got} / ${d.need}<br>큐브 번호는 버튼을 누른 순서대로 정해져요.${bot.info.robot ? '<br><b>왼쪽 바퀴 큐브를 먼저</b> 연결하세요.' : ''}`);
+    } else {
+      $('#pgCubes').innerHTML = '';
+      showProgress('연결 중…', d.text, '');
+    }
+  });
+
+  async function doConnect(mode, showAll) {
+    $('#connectModal').classList.add('hidden');
+    btnConnect.classList.add('busy');
+    $('#connectLabel').textContent = '연결 중…';
+    try {
+      const quick = mode === 'usb' && !showAll && await PingPong.hasRememberedDongle();
+      await bot.connect({ mode, showAll, quick });
+    } catch (e) {
+      hideProgress();
+      btnConnect.classList.remove('busy');
+      setConnectLabel();
+      if (e.name !== 'NotFoundError' && e.message !== '연결을 취소했어요') toast((e.message || '연결 실패') + ' — 다시 눌러 보세요', true);
+    }
+  }
+  $('#btnUSB').onclick = (ev) => doConnect('usb', ev.shiftKey);
+  $('#btnBLE').onclick = (ev) => doConnect('ble', ev.shiftKey);
+
+  btnConnect.onclick = async () => {
+    if (btnConnect.classList.contains('busy')) return;
+    if (bot.connected) {
+      if (confirm('핑퐁로봇 연결을 끊을까요?')) await bot.disconnect(true);
+      setConnectLabel();
+      return;
+    }
+    openConnect();
+  };
+
+  bot.addEventListener('connect', (e) => {
+    hideProgress();
+    btnConnect.classList.remove('busy');
+    btnConnect.classList.add('on');
+    $('#connectLabel').textContent = `${e.detail.kind === 'usb' ? '🔌' : '📶'} ${bot.info.name} 연결됨`;
+    $('#battery').classList.remove('hidden');
+    $('#btnFind').classList.remove('hidden');
+    toast('연결됐어요! 블록을 붙이고 [▶ 실행]을 누르세요');
+  });
+  bot.addEventListener('lost', () => toast('큐브 연결이 끊어졌어요. 다시 연결해 주세요', true));
+  bot.addEventListener('disconnect', () => {
+    hideProgress();
+    btnConnect.classList.remove('on', 'busy');
+    setConnectLabel();
+    $('#battery').classList.add('hidden');
+    $('#btnFind').classList.add('hidden');
+    if (running) bot.stopped = true;
+  });
+  $('#btnFind').onclick = () => bot.findMe();
+
+  $('#btnWriteGid').onclick = async () => {
+    gidInput.dispatchEvent(new Event('change'));
+    if (!bot.connected) return toast('먼저 큐브 1개를 연결해 주세요', true);
+    if (!confirm(`연결된 큐브에 그룹 ID ${bot.groupId} 를 저장할까요?`)) return;
+    try { await bot.writeGroupId(bot.groupId); toast(`그룹 ID ${bot.groupId} 저장! 큐브를 껐다 켜세요`); } catch (e) { toast(e.message, true); }
+  };
+  $('#btnForgetUSB').onclick = async () => {
+    try {
+      const ports = await navigator.serial.getPorts();
+      for (const p of ports) { if (p.forget) await p.forget(); }
+      toast('기억한 동글을 지웠어요');
+    } catch (e) { toast('지우지 못했어요', true); }
+  };
+
+  /* ---------------- 리모컨 ---------------- */
+  const speedInput = $('#remoteSpeed');
+  speedInput.oninput = () => { $('#remoteSpeedVal').textContent = speedInput.value; };
+  const needBot = () => { if (!bot.connected) { toast('먼저 핑퐁로봇을 연결해 주세요', true); return false; } return true; };
+
+  async function remoteMove(dir) {
+    if (!bot.connected || running || bot.count < 2) return;
+    bot.begin();
+    const sp = Number(speedInput.value);
+    const map = { forward: [sp, sp], backward: [-sp, -sp], left: [-sp * 0.6, sp * 0.6], right: [sp * 0.6, -sp * 0.6], stop: [0, 0] };
+    const [l, r] = map[dir].map(Math.round);
+    try { await bot.robotWheels(l, r); } catch (e) {}
+  }
+  $$('.padbtn').forEach((btn) => {
+    const dir = btn.dataset.move;
+    const down = (e) => { e.preventDefault(); if (!needBot()) return; btn.classList.add('active'); remoteMove(dir); };
+    const up = () => { if (!btn.classList.contains('active')) return; btn.classList.remove('active'); if (dir !== 'stop') remoteMove('stop'); };
+    btn.addEventListener('pointerdown', down);
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointerleave', up);
+    btn.addEventListener('pointercancel', up);
+  });
+  const KEY_MAP = { ArrowUp: 'forward', ArrowDown: 'backward', ArrowLeft: 'left', ArrowRight: 'right' };
+  const isTyping = () => /INPUT|TEXTAREA/.test(document.activeElement.tagName) || document.querySelector('.blocklyWidgetDiv input');
+  const pressed = new Set();
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { $$('.modal').forEach(m => { if (m.id !== 'progressModal') m.classList.add('hidden'); }); stop(); return; }
+    if (e.key === 'F5') { e.preventDefault(); run(); return; }
+    if (!$('#tab-remote').classList.contains('active') || isTyping() || bot.count < 2) return;
+    const dir = KEY_MAP[e.key];
+    if (dir && !pressed.has(e.key)) { e.preventDefault(); pressed.add(e.key); remoteMove(dir); }
+  });
+  document.addEventListener('keyup', (e) => {
+    if (KEY_MAP[e.key] && pressed.has(e.key)) { pressed.delete(e.key); if (!pressed.size) remoteMove('stop'); }
+  });
+
+  function buildRemote() {
+    $('#padBox').classList.toggle('hidden', bot.count < 2);
+    $('#padHint').textContent = bot.info.robot
+      ? '버튼을 누르고 있는 동안 움직여요. 키보드 방향키도 돼요.'
+      : '1번 큐브를 왼쪽 바퀴, 2번 큐브를 오른쪽 바퀴로 움직여요. 키보드 방향키도 돼요.';
+    const box = $('#motorSliders');
+    box.innerHTML = '';
+    for (let i = 1; i <= bot.count; i++) {
+      const row = document.createElement('label');
+      row.className = 'slider';
+      row.innerHTML = `큐브${i} <input type="range" min="-100" max="100" value="0" step="10"><b>0</b><button class="btn small">멈춤</button>`;
+      const inp = row.querySelector('input'), val = row.querySelector('b'), stopB = row.querySelector('button');
+      let t;
+      inp.oninput = () => {
+        val.textContent = inp.value;
+        clearTimeout(t);
+        t = setTimeout(async () => { if (!needBot() || running) return; bot.begin(); try { await bot.motorSpeed(i, Number(inp.value)); } catch (e) {} }, 120);
+      };
+      stopB.onclick = (e) => { e.preventDefault(); inp.value = 0; inp.oninput(); };
+      box.appendChild(row);
+    }
+  }
+  buildRemote();
+
+  const SW = [['빨강', '#ff0000'], ['주황', '#ff7f00'], ['노랑', '#ffff00'], ['초록', '#00ff00'], ['청록', '#00ffff'],
+    ['파랑', '#0000ff'], ['보라', '#8b00ff'], ['자홍', '#ff00ff'], ['하양', '#ffffff'], ['끄기', '#000000']];
+  for (const [name, hexv] of SW) {
+    const el = document.createElement('button');
+    el.className = 'swatch';
+    el.style.background = hexv === '#000000' ? '#2b2f3a' : hexv;
+    el.style.color = ['#0000ff', '#8b00ff', '#000000'].includes(hexv) ? '#fff' : '#333';
+    el.textContent = name;
+    el.onclick = async () => { if (!needBot()) return; bot.begin(); try { await bot.led('all', hexv); } catch (e) {} };
+    $('#swatches').appendChild(el);
+  }
+  for (const name of ['하트', '웃음', '위', '지우기']) {
+    const b = document.createElement('button');
+    b.className = 'btn small';
+    b.textContent = name;
+    b.onclick = async () => {
+      if (!needBot()) return; bot.begin();
+      try { for (let i = 1; i <= bot.count; i++) await bot.matrix(i, '0', PP_PRESETS[name]); } catch (e) {}
+    };
+    $('#mxButtons').appendChild(b);
+  }
+  $('#btnBeep').onclick = async () => { if (!needBot()) return; bot.begin(); try { await bot.playNote(1, 72, 0.3); } catch (e) {} };
+  $('#btnMelody').onclick = async () => {
+    if (!needBot()) return; bot.begin();
+    try { for (const n of [60, 62, 64, 65, 67]) await bot.playNote(1, n, 0.5); } catch (e) {}
+  };
+
+  /* ---------------- 센서 표시 ---------------- */
+  const SHAPE_LABEL = [['■', 'rectangle'], ['★', 'star'], ['●', 'circle'], ['▲', 'triangle'], ['♥', 'heart'], ['○', 'none']];
+  function buildSensorCards() {
+    const box = $('#sensorCards');
+    box.innerHTML = '';
+    for (let i = 1; i <= bot.count; i++) {
+      const card = document.createElement('div');
+      card.className = 'scard';
+      card.innerHTML = `<div class="shead">큐브 ${i} <span class="sbtn" id="sb${i}">버튼</span><span class="sbat" id="sbat${i}"></span></div>
+        <table class="sensors"><tbody>
+          <tr><th>근접</th><td><div class="bar"><i id="sp${i}"></i></div></td><td id="vp${i}">-</td></tr>
+          <tr><th>확장 센서</th><td><div class="bar"><i id="sa${i}"></i></div></td><td id="va${i}">-</td></tr>
+          <tr><th>기울기</th><td colspan="2" class="tilts" id="vt${i}">-</td></tr>
+        </tbody></table>`;
+      box.appendChild(card);
+    }
+  }
+  buildSensorCards();
+  let sensorFrame = false;
+  bot.addEventListener('sensor', () => {
+    if (sensorFrame) return;
+    sensorFrame = true;
+    requestAnimationFrame(() => {
+      sensorFrame = false;
+      for (let i = 1; i <= bot.count; i++) {
+        const s = bot.sensors[i - 1];
+        const sp = $('#sp' + i); if (!sp) continue;
+        sp.style.width = Math.min(100, s.prox / 255 * 100) + '%'; $('#vp' + i).textContent = s.prox;
+        $('#sa' + i).style.width = Math.min(100, s.ad / 255 * 100) + '%'; $('#va' + i).textContent = s.ad;
+        $('#sb' + i).classList.toggle('on', s.button === 1);
+        $('#sbat' + i).textContent = s.battery == null ? '' : `🔋${s.battery}%`;
+        $('#vt' + i).innerHTML = SHAPE_LABEL.map(([ic, k]) => {
+          const t = Math.round(bot.tilt(i, k));
+          return `<span class="${t > 20 ? 'hot' : ''}">${ic} ${t}</span>`;
+        }).join('');
+      }
+      const b = bot.sensors.slice(0, bot.count).map(s => s.battery).filter(x => x != null);
+      $('#battery b').textContent = b.length ? Math.min(...b) + '%' : '-';
+    });
+  });
+  $('#chkDebug').onchange = (e) => { bot.debug = e.target.checked; };
+
+  /* ---------------- 코드 보기 ---------------- */
+  let codeLang = 'python';
+  function updateCode() {
+    if (!$('#tab-code').classList.contains('active')) return;
+    try { $('#codeView').textContent = codeLang === 'python' ? PP_CODE.python(workspace) : PP_CODE.javascriptView(workspace); }
+    catch (e) { $('#codeView').textContent = '코드 만들기 오류: ' + e.message; }
+  }
+  $$('.seg').forEach((b) => b.onclick = () => {
+    $$('.seg').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    codeLang = b.dataset.lang;
+    updateCode();
+  });
+  $('#btnCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#codeView').textContent); toast('코드를 복사했어요'); } catch (e) {} };
+
+  /* ---------------- 패널 / 탭 ---------------- */
+  $$('.tab').forEach((t) => t.onclick = () => {
+    $$('.tab').forEach(x => x.classList.remove('active'));
+    $$('.tabpage').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    $('#tab-' + t.dataset.tab).classList.add('active');
+    updateCode();
+  });
+  $('#btnPanel').onclick = () => { $('#panel').classList.toggle('closed'); setTimeout(() => Blockly.svgResize(workspace), 50); };
+  if (window.innerWidth < 680) $('#panel').classList.add('closed');
+  window.addEventListener('resize', () => Blockly.svgResize(workspace));
+
+  /* ---------------- 파일 ---------------- */
+  $('#btnNew').onclick = () => {
+    if (!confirm('지금 만든 블록을 지우고 새로 시작할까요?')) return;
+    loadWorkspace(defaultProject(bot.model).workspace);
+  };
+  $('#btnSave').onclick = () => {
+    const name = (prompt('파일 이름을 입력하세요', '핑퐁작품') || '').trim();
+    if (!name) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(saveJSON(), null, 1)], { type: 'application/json' }));
+    a.download = name.replace(/[\\/:*?"<>|]/g, '') + '.pingpong.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('#btnOpen').onclick = () => $('#fileInput').click();
+  $('#fileInput').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      const j = JSON.parse(await f.text());
+      if (j.model && PingPong.MODELS[j.model] && j.model !== bot.model) {
+        if (bot.connected) await bot.disconnect(true);
+        applyModel(j.model, { keepBlocks: false });
+      }
+      loadWorkspace(j.workspace || j);
+      toast('불러왔어요: ' + f.name);
+    } catch (err) { toast('핑퐁 웹 코딩 파일이 아니에요', true); }
+    e.target.value = '';
+  };
+
+  window.addEventListener('beforeunload', () => { if (bot.connected) bot.disconnect(true); });
+  PP_refreshCubeFields(workspace);
+  updateCode();
+})();

@@ -1,0 +1,9 @@
+{
+  "name": "핑퐁로봇 웹 코딩",
+  "short_name": "핑퐁 웹코딩",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f6fb",
+  "theme_color": "#ff7a1a",
+  "icons": [{ "src": "img/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>핑퐁로봇 웹 코딩</title>
+  <meta name="description" content="설치 없이 브라우저에서 핑퐁로봇을 블록코딩으로 조종하는 웹 플랫폼 (USB 동글·블루투스)">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="img/icon.svg" alt="" class="logo">
+      <span>핑퐁로봇 <b>웹 코딩</b></span>
+    </div>
+
+    <div class="group">
+      <button id="btnModel" class="chip chipbtn" title="로봇 종류 바꾸기">🤖 <b id="modelLabel">큐브 1개</b> ▾</button>
+      <button id="btnConnect" class="btn connect" title="핑퐁로봇 연결">
+        <span class="dot"></span><span id="connectLabel">핑퐁 연결</span>
+      </button>
+      <button id="btnFind" class="btn small hidden" title="연결된 큐브가 소리를 내며 반짝여요">🔍 찾기</button>
+      <span id="battery" class="chip hidden" title="배터리">🔋 <b>-</b></span>
+    </div>
+
+    <div class="group">
+      <button id="btnRun" class="btn run" title="실행 (F5)">▶ 실행</button>
+      <button id="btnStop" class="btn stop" title="정지 (Esc)">■ 정지</button>
+    </div>
+
+    <div class="group right">
+      <button id="btnNew" class="btn ghost" title="새로 만들기">새로</button>
+      <button id="btnOpen" class="btn ghost" title="파일 열기">열기</button>
+      <button id="btnSave" class="btn ghost" title="파일로 저장">저장</button>
+      <button id="btnPanel" class="btn ghost" title="오른쪽 패널 열고 닫기">패널 ◧</button>
+      <input id="fileInput" type="file" accept=".json" hidden>
+    </div>
+  </header>
+
+  <div id="unsupported" class="banner hidden">
+    이 브라우저는 로봇 연결을 지원하지 않아요. <b>PC·크롬북의 크롬, 엣지, 웨일</b>로 접속해 주세요.
+  </div>
+
+  <main class="layout">
+    <div id="blocklyDiv"></div>
+
+    <aside id="panel" class="panel">
+      <nav class="tabs">
+        <button class="tab active" data-tab="remote">리모컨</button>
+        <button class="tab" data-tab="sensor">센서</button>
+        <button class="tab" data-tab="code">코드</button>
+      </nav>
+
+      <!-- 리모컨 -->
+      <section class="tabpage active" id="tab-remote">
+        <div id="padBox">
+          <p class="hint" id="padHint">버튼을 누르고 있는 동안 움직여요. 키보드 방향키도 돼요.</p>
+          <div class="pad">
+            <span></span><button class="padbtn" data-move="forward">▲</button><span></span>
+            <button class="padbtn" data-move="left">◀</button>
+            <button class="padbtn stopbtn" data-move="stop">■</button>
+            <button class="padbtn" data-move="right">▶</button>
+            <span></span><button class="padbtn" data-move="backward">▼</button><span></span>
+          </div>
+          <label class="slider">속도 <input id="remoteSpeed" type="range" min="10" max="100" value="60"><b id="remoteSpeedVal">60</b></label>
+        </div>
+
+        <h4>큐브별 모터</h4>
+        <div id="motorSliders"></div>
+
+        <h4>LED</h4>
+        <div id="swatches" class="swatches"></div>
+
+        <h4>매트릭스</h4>
+        <div id="mxButtons" class="row"></div>
+
+        <h4>소리</h4>
+        <div class="row">
+          <button class="btn small" id="btnBeep">삐!</button>
+          <button class="btn small" id="btnMelody">도레미파솔</button>
+        </div>
+      </section>
+
+      <!-- 센서 -->
+      <section class="tabpage" id="tab-sensor">
+        <p class="hint">로봇이 연결되고 3초쯤 지나면 값이 실시간으로 바뀌어요.</p>
+        <div id="sensorCards"></div>
+        <label class="check"><input type="checkbox" id="chkDebug"> 통신 기록을 개발자 도구(F12)에 표시</label>
+      </section>
+
+      <!-- 코드 -->
+      <section class="tabpage" id="tab-code">
+        <div class="row">
+          <button class="btn small seg active" data-lang="python">파이썬</button>
+          <button class="btn small seg" data-lang="js">자바스크립트</button>
+          <button class="btn small" id="btnCopy">복사</button>
+        </div>
+        <p class="hint">블록을 바꾸면 코드도 바로 바뀌어요. (보기용)</p>
+        <pre id="codeView"></pre>
+      </section>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <!-- 연결 창 -->
+  <div id="connectModal" class="modal hidden">
+    <div class="modalbox wide">
+      <button class="close" data-close="connectModal" title="닫기">✕</button>
+      <h3>핑퐁로봇 연결</h3>
+
+      <p class="step">① 로봇 종류</p>
+      <div id="modelGrid" class="modelgrid"></div>
+
+      <p class="step">② 그룹 ID <span class="hint inline">(그룹 ID를 안 정했으면 00)</span></p>
+      <div class="gidrow">
+        <input id="groupId" class="textinput small" maxlength="2" inputmode="numeric" value="00">
+        <span class="hint inline">교실에서 모둠마다 다른 번호를 쓰면 친구 큐브와 섞이지 않아요.</span>
+      </div>
+
+      <p class="step">③ 연결 방법</p>
+      <div class="connectbtns">
+        <button class="btn bigbtn usb" id="btnUSB">
+          <span class="ic">🔌</span><b>USB 동글로 연결</b><small>핑퐁 동글(링크)을 노트북에 꽂았을 때</small>
+        </button>
+        <button class="btn bigbtn ble" id="btnBLE">
+          <span class="ic">📶</span><b>블루투스로 연결</b><small>동글 없이 노트북 블루투스로</small>
+        </button>
+      </div>
+      <p class="hint">목록에 안 보이면 <b>Shift를 누른 채</b> 버튼을 누르면 모든 기기가 보여요.</p>
+
+      <details class="teacher">
+        <summary>선생님 도구</summary>
+        <p class="hint">큐브 1개만 연결한 상태에서 누르면 그 큐브에 위 그룹 ID를 저장해요. 저장 후 큐브를 껐다 켜세요.</p>
+        <button class="btn small" id="btnWriteGid">연결된 큐브에 그룹 ID 저장</button>
+        <button class="btn small ghost" id="btnForgetUSB">기억한 동글 지우기</button>
+      </details>
+    </div>
+  </div>
+
+  <!-- 연결 진행 창 -->
+  <div id="progressModal" class="modal hidden">
+    <div class="modalbox">
+      <h3 id="pgTitle">연결 중…</h3>
+      <div class="cubeart" id="pgCubes"></div>
+      <p id="pgText" class="big">잠시만 기다려 주세요</p>
+      <p class="hint" id="pgHint"></p>
+      <button class="btn stop" id="pgCancel">취소</button>
+    </div>
+  </div>
+
+  <script src="lib/blockly/blockly_compressed.js"></script>
+  <script src="lib/blockly/blocks_compressed.js"></script>
+  <script src="lib/blockly/javascript_compressed.js"></script>
+  <script src="lib/blockly/python_compressed.js"></script>
+  <script src="lib/blockly/msg/ko.js"></script>
+  <script src="js/pingpong.js?v=1"></script>
+  <script src="js/blocks.js?v=1"></script>
+  <script src="js/app.js?v=1"></script>
+</body>
+</html>
