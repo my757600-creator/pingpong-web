@@ -333,8 +333,9 @@
         const opts = o.showAll
           ? { acceptAllDevices: true, optionalServices: [UUID.service] }
           : { filters: [{ namePrefix: prefix }, { namePrefix: 'PingPong' }, { services: [UUID.service] }], optionalServices: [UUID.service] };
-        const device = await navigator.bluetooth.requestDevice(opts);
+        const device = (o.reuse && this.lastDevice) ? this.lastDevice : await navigator.bluetooth.requestDevice(opts);
         this.lastDevice = device;
+        this.lastMode = 'ble';
         this.link = new BleLink(device, onData, onClose);
         this._emit('status', { text: '블루투스 연결 중…' });
         await this.link.open();
@@ -349,6 +350,7 @@
         }
         if (!port) port = await navigator.serial.requestPort(o.showAll ? {} : { filters: [DONGLE] });
         this.lastPort = port;
+        this.lastMode = 'usb';
         this.link = new SerialLink(port, onData, onClose);
         this._emit('status', { text: '동글 여는 중…' });
         await this.link.open();
@@ -399,6 +401,13 @@
       this._emit('connect', { name: this.link.name, kind: this.link.kind, count: n });
       clearTimeout(this._sensorTimer);
       this._sensorTimer = setTimeout(() => { if (this.connected) this._write(P.sensorsOn(0xff, 10)); }, 3000);
+    }
+
+    /** 끊긴 로봇에 목록 없이 다시 연결 (같은 페이지에서 연결했던 큐브/동글) */
+    canReconnect() { return !this.connected && ((this.lastMode === 'ble' && !!this.lastDevice) || (this.lastMode === 'usb' && !!this.lastPort)); }
+    async reconnect() {
+      if (this.lastMode === 'ble') return this.connect({ mode: 'ble', reuse: true });
+      return this.connect({ mode: 'usb', quick: true });
     }
 
     cancelConnect() {

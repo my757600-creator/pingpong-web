@@ -7,7 +7,7 @@
   <meta name="description" content="설치 없이 브라우저에서 핑퐁로봇을 블록코딩으로 조종하는 웹 플랫폼 (USB 동글·블루투스)">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
   <header class="topbar">
@@ -162,6 +162,39 @@
     </div>
   </div>
 
+  <!-- 연결 끊김 창 -->
+  <div id="lostModal" class="modal hidden">
+    <div class="modalbox">
+      <div class="lostic">📡</div>
+      <h3>핑퐁 연결이 끊어졌어요</h3>
+      <p>아래를 확인하고 <b>[다시 연결]</b>을 눌러 주세요.</p>
+      <ul class="lostlist">
+        <li>큐브 전원이 꺼지지 않았나요? (배터리 부족이면 충전)</li>
+        <li>노트북과 로봇이 너무 멀어지지 않았나요?</li>
+        <li>큐브가 여러 개면 <b>모든 큐브</b>가 켜져 있나요?</li>
+      </ul>
+      <p class="hint" id="lostHint"></p>
+      <div class="modalbtns">
+        <button class="btn run" id="lostReconnect">다시 연결</button>
+        <button class="btn" id="lostClose">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 음악 없음 창 -->
+  <div id="musicModal" class="modal hidden">
+    <div class="modalbox">
+      <div class="lostic">🎵</div>
+      <h3 id="mmTitle">음악 파일이 필요해요</h3>
+      <p>이 노트북에는 아직 군무 음악이 없어요.<br>선생님이 나눠준 <b>핑퐁군무음악.ppmusic</b> 파일을 열면<br>바로 음악과 함께 군무가 시작돼요. (한 번만 하면 돼요)</p>
+      <div class="modalbtns">
+        <button class="btn run" id="mmOpen">🎵 음악 파일 열고 시작</button>
+        <button class="btn" id="mmSilent">음악 없이 로봇만 춤추기</button>
+        <button class="btn ghost" id="mmCancel">취소</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 연결 진행 창 -->
   <div id="progressModal" class="modal hidden">
     <div class="modalbox">
@@ -178,9 +211,9 @@
   <script src="lib/blockly/javascript_compressed.js"></script>
   <script src="lib/blockly/python_compressed.js"></script>
   <script src="lib/blockly/msg/ko.js"></script>
-  <script src="js/pingpong.js?v=5"></script>
-  <script src="js/show.js?v=5"></script>
-  <script src="js/blocks.js?v=5"></script>
-  <script src="js/app.js?v=5"></script>
+  <script src="js/pingpong.js?v=6"></script>
+  <script src="js/show.js?v=6"></script>
+  <script src="js/blocks.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
 </body>
 </html>

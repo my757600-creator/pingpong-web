@@ -143,6 +143,8 @@
 
   /* ---------------- 연결 ---------------- */
   const btnConnect = $('#btnConnect');
+  let userClosing = false;   // 사용자가 직접 끊은 경우에는 끊김 안내창을 띄우지 않음
+  const closeByUser = async () => { userClosing = true; try { await bot.disconnect(true); } finally { setTimeout(() => { userClosing = false; }, 300); } };
   if (!PingPong.canUSB() && !PingPong.canBLE()) $('#unsupported').classList.remove('hidden');
   if (!PingPong.canUSB()) { $('#btnUSB').disabled = true; $('#btnUSB small').textContent = '이 브라우저는 USB 동글을 지원하지 않아요 (PC 크롬·엣지·웨일 필요)'; }
   if (!PingPong.canBLE()) { $('#btnBLE').disabled = true; $('#btnBLE small').textContent = '이 브라우저는 블루투스를 지원하지 않아요'; }
@@ -158,7 +160,7 @@
         if (id === bot.model) return;
         if (bot.connected || bot.linked) {
           if (!confirm('로봇 종류를 바꾸려면 연결을 끊어야 해요. 끊을까요?')) return;
-          await bot.disconnect(true);
+          await closeByUser();
         }
         applyModel(id);
         toast(`로봇 종류: ${m.name}`);
@@ -198,7 +200,7 @@
       `<span class="cube ${i < got ? 'ok' : (i === got ? 'now' : '')}">${i + 1}</span>`).join('');
   }
   const hideProgress = () => $('#progressModal').classList.add('hidden');
-  $('#pgCancel').onclick = () => { bot.cancelConnect(); hideProgress(); btnConnect.classList.remove('busy'); setConnectLabel(); };
+  $('#pgCancel').onclick = () => { userClosing = true; setTimeout(() => { userClosing = false; }, 500); bot.cancelConnect(); hideProgress(); btnConnect.classList.remove('busy'); setConnectLabel(); };
 
   bot.addEventListener('status', (e) => {
     const d = e.detail;
@@ -240,7 +242,7 @@
   btnConnect.onclick = async () => {
     if (btnConnect.classList.contains('busy')) return;
     if (bot.connected) {
-      if (confirm('핑퐁로봇 연결을 끊을까요?')) await bot.disconnect(true);
+      if (confirm('핑퐁로봇 연결을 끊을까요?')) await closeByUser();
       setConnectLabel();
       return;
     }
@@ -256,8 +258,16 @@
     $('#btnFind').classList.remove('hidden');
     toast('연결됐어요! 블록을 붙이고 [▶ 실행]을 누르세요');
   });
-  bot.addEventListener('lost', () => toast('큐브 연결이 끊어졌어요. 다시 연결해 주세요', true));
+
   bot.addEventListener('disconnect', () => {
+    const wasConnecting = !$('#progressModal').classList.contains('hidden');
+    if (!userClosing && !wasConnecting) {
+      try { PPShow.stopMusic(); } catch (e) {}
+      $('#lostHint').textContent = bot.canReconnect()
+        ? (bot.count > 1 ? '다시 연결하면 큐브 노란 버튼을 순서대로 두 번씩 눌러야 해요.' : '[다시 연결]을 누르면 목록 없이 같은 큐브에 바로 붙어요.')
+        : '';
+      $('#lostModal').classList.remove('hidden');
+    }
     hideProgress();
     btnConnect.classList.remove('on', 'busy');
     setConnectLabel();
@@ -266,6 +276,19 @@
     if (running) bot.stopped = true;
   });
   $('#btnFind').onclick = () => bot.findMe();
+  bot.addEventListener('nomusic', (e) => toast(`이 노트북에 ${e.detail.name} 음악이 없어서 로봇만 춤춰요. [공연] 탭에서 음악 파일을 넣어 주세요`, true));
+  $('#lostClose').onclick = () => $('#lostModal').classList.add('hidden');
+  $('#lostReconnect').onclick = async () => {
+    $('#lostModal').classList.add('hidden');
+    if (!bot.canReconnect()) { openConnect(); return; }
+    btnConnect.classList.add('busy');
+    $('#connectLabel').textContent = '다시 연결 중…';
+    try { await bot.reconnect(); }
+    catch (e) {
+      hideProgress(); btnConnect.classList.remove('busy'); setConnectLabel();
+      if (e.message !== '연결을 취소했어요') { toast('다시 연결하지 못했어요. 큐브 전원을 확인하고 [핑퐁 연결]을 눌러 주세요', true); }
+    }
+  };
 
   $('#btnWriteGid').onclick = async () => {
     gidInput.dispatchEvent(new Event('change'));
@@ -414,14 +437,51 @@
       const rec = await PPShow.musicInfo(id);
       const b = document.createElement('button');
       b.className = 'dancebtn';
+      b.dataset.song = id;
       b.innerHTML = `<span class="disc" style="background:${so.color}">♪</span>
         <span><b>${so.name}</b><small>${so.ko} · ${Math.round(so.end)}초 · ${Math.round(so.bpm)} BPM</small>
         <span class="mstate ${rec ? 'ok' : 'no'}">${rec ? '🎵 음악 있음' : '🔇 음악 없음 — 로봇만 춤춰요'}</span></span>
         <span class="mfile" title="이 곡의 음악 파일 고르기">${rec ? '파일 바꾸기' : '파일 넣기'}</span>`;
       b.querySelector('.mfile').onclick = (e) => { e.stopPropagation(); pickMusic(id); };
-      b.onclick = () => runShow(b, () => bot.dance(id, danceOpts()));
+      b.onclick = async () => {
+        try { PPShow.unlockAudio(); } catch (e) {}
+        if (!needBot()) return;
+        let silent = false;
+        if (!(await PPShow.hasMusic(id))) {
+          const choice = await askMusic(so);
+          if (choice === 'cancel') return;
+          if (choice === 'file') {
+            const files = await pickFiles(true);
+            if (!files.length) return;
+            await takeMusic(files);
+            if (!(await PPShow.hasMusic(id))) return toast('이 곡의 음악이 파일에 없어요. 다른 파일을 골라 주세요', true);
+          } else silent = true;
+        }
+        const cur = $(`#appDanceBtns [data-song="${id}"]`) || b;   // 음악을 넣으면 목록이 새로 그려지므로 새 버튼을 찾음
+        runShow(cur, () => bot.dance(id, { ...danceOpts(), silent }));
+      };
       box.appendChild(b);
     }
+  }
+  function askMusic(so) {
+    return new Promise((res) => {
+      $('#mmTitle').textContent = `${so.name} 음악 파일이 필요해요`;
+      $('#musicModal').classList.remove('hidden');
+      const done = (v) => { $('#musicModal').classList.add('hidden'); res(v); };
+      $('#mmOpen').onclick = () => done('file');
+      $('#mmSilent').onclick = () => done('silent');
+      $('#mmCancel').onclick = () => done('cancel');
+    });
+  }
+  function pickFiles(multi) {
+    return new Promise((res) => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.multiple = !!multi;
+      inp.accept = 'audio/*,video/mp4,.mp4,.m4a,.mp3,.ppmusic';
+      inp.onchange = () => res([...inp.files]);
+      inp.addEventListener('cancel', () => res([]));
+      inp.click();
+    });
   }
   const musicInput = $('#musicInput');
   let pickFor = null;
@@ -446,7 +506,7 @@
       }
     } catch (e) { toast('음악 파일을 읽지 못했어요: ' + e.message, true); }
     pickFor = null;
-    renderAppSongs();
+    await renderAppSongs();
   }
   renderAppSongs();
 
@@ -571,7 +631,7 @@
     try {
       const j = JSON.parse(await f.text());
       if (j.model && PingPong.MODELS[j.model] && j.model !== bot.model) {
-        if (bot.connected) await bot.disconnect(true);
+        if (bot.connected) await closeByUser();
         applyModel(j.model, { keepBlocks: false });
       }
       loadWorkspace(j.workspace || j);
@@ -580,7 +640,7 @@
     e.target.value = '';
   };
 
-  window.addEventListener('beforeunload', () => { if (bot.connected) bot.disconnect(true); });
+  window.addEventListener('beforeunload', () => { userClosing = true; if (bot.connected) bot.disconnect(true); });
   PP_refreshCubeFields(workspace);
   updateCode();
 })();

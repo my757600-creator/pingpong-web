@@ -412,35 +412,42 @@
     1: [['F', 'F', 'B', 'B'], ['L', 'L', 'R', 'R'], ['F', 'B', 'F', 'B'], ['R', 'R', 'L', 'L']],
     2: [['X', 'X', 'Z', 'Z'], ['L', 'R', 'L', 'R'], ['F', 'X', 'B', 'Z'], ['Z', 'Z', 'X', 'X']],
   };
-  let curAudio = null;
-  const _stopMusic = stopMusic;
-  stopMusic = function () { _stopMusic(); if (curAudio) { try { curAudio.pause(); } catch (e) {} curAudio = null; } };
+  const bufCache = {};
 
   PingPong.prototype.danceApp = async function (id, o = {}) {
     const song = APP_SONGS[id];
     const B = song.beats;
     const rec = o.silent ? null : await dbGet(id);
-    let el = null;
+    if (!rec && !o.silent) this._emit('nomusic', { id, name: song.name });
+    const ctx = audio();
+    let buf = null;
     if (rec) {
-      el = new Audio(URL.createObjectURL(rec.blob));
-      el.preload = 'auto';
-      await new Promise(r => { el.oncanplaythrough = r; el.onerror = r; setTimeout(r, 3000); });
-      try { el.currentTime = rec.onset; } catch (e) {}
+      buf = bufCache[id];
+      if (!buf || buf._src !== rec.blob) {
+        try { buf = await ctx.decodeAudioData((await rec.blob.arrayBuffer()).slice(0)); buf._src = rec.blob; bufCache[id] = buf; }
+        catch (e) { buf = null; }
+      }
     }
-    // 같이 시작: 다음 10초 정각 (최소 3초 뒤)
-    let startWall = Date.now() + 800;
+    // 같이 시작: 다음 10초 정각 (최소 3초 뒤). 아니면 바로 시작
+    let startWall = Date.now() + 150;
     if (o.sync) startWall = Math.ceil((Date.now() + 3000) / 10000) * 10000;
-    while (Date.now() < startWall) {
+    while (Date.now() < startWall - 30) {
       this._checkStop();
       if (startWall - Date.now() > 900) o.onCount && o.onCount(Math.ceil((startWall - Date.now()) / 1000));
-      await this._sleep(Math.min(50, Math.max(1, startWall - Date.now())));
+      await this._sleep(Math.min(40, Math.max(1, startWall - Date.now() - 30)));
     }
     stopMusic();
-    if (el) { curAudio = el; try { await el.play(); } catch (e) { el = null; curAudio = null; } }
+    const ctx0 = ctx.currentTime + Math.max(0, (startWall - Date.now()) / 1000) + 0.03;
+    let src = null;
+    if (buf) {
+      src = ctx.createBufferSource(); src.buffer = buf;
+      const g = ctx.createGain(); g.gain.value = 1.6; src.connect(g); g.connect(master);
+      src.start(ctx0, rec.onset);
+      track(src);
+    }
     o.onCount && o.onCount(0);
-    const perf0 = performance.now();
-    const playing = () => el && !el.paused && !el.ended;
-    const songT = () => (playing() ? el.currentTime - rec.onset : (performance.now() - perf0) / 1000);
+    const songT = () => ctx.currentTime - ctx0;   // 음악과 같은 시계(오디오 시계)로 박자 맞춤
+    const playing = () => !!src && songT() < (buf.duration - rec.onset);
 
     // 이벤트 목록 만들기
     const ev = [];
@@ -476,9 +483,9 @@
       while (playing()) { if (this.stopped) break; await this._sleep(50); }
     } finally {
       this._dw = null;
-      if (curAudio === el) stopMusic();
+      if (src) stopMusic();
     }
   };
 
-  window.PPShow = { SHAPES, SONGS, APP_SONGS, unlockAudio: audio, stopMusic: () => stopMusic(), addMusicFiles, saveMusic, exportBundle, musicInfo: dbGet, deleteMusic: dbDel };
+  window.PPShow = { SHAPES, SONGS, APP_SONGS, unlockAudio: audio, hasMusic: async (id) => !!(await dbGet(id)), stopMusic: () => stopMusic(), addMusicFiles, saveMusic, exportBundle, musicInfo: dbGet, deleteMusic: dbDel };
 })();
