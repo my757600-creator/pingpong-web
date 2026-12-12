@@ -452,13 +452,15 @@
    * 모든 동작을 "정확한 바퀴 스텝 수" 명령으로 → 오토카가 차지하는 공간이 30cm를 넘지 않음
    *   제자리 회전(S/T/K/Z), 3cm 찌르기 후 제자리(J), 반지름 7cm 원(정방향 → 같은 원을 되감기)
    * 각 동작의 속도 = 남은 박자 시간 안에 끝나도록 계산 → 음악이 빠르면 빠르게, 느리면 느리게 */
+  // 연속 회전 방식(통통 디스코와 같은 방식): sp=속도(-100~100), w=[왼쪽, 오른쪽], f=박자 안 시작, d=움직이는 길이(박자 비율)
+  const SPIN = (dir, d) => ({ f: 0, d, w: [100 * dir, -100 * dir] });
   const BEAT_MOVES = {
-    'S+': [{ f: 0, d: 1, rot: 180 }], 'S-': [{ f: 0, d: 1, rot: -180 }],
-    'T+': [{ f: 0, d: 0.5, rot: 90 }], 'T-': [{ f: 0, d: 0.5, rot: -90 }],
-    'X2': [{ f: 0, d: 0.5, rot: 90, flash: 1 }, { f: 0.5, d: 0.5, rot: 90, flash: 1 }],
-    'J': [{ f: 0, d: 0.5, mv: 4, flash: 1 }, { f: 0.5, d: 0.5, mv: -4 }],
-    'K': [{ f: 0, d: 0.5, rot: 35 }, { f: 0.5, d: 0.5, rot: -35, flash: 1 }],
-    'Z': [{ f: 0, d: 0.5, rot: 45, flash: 1 }, { f: 0.5, d: 0.5, rot: -45 }],
+    'S+': [SPIN(1, 0.72)], 'S-': [SPIN(-1, 0.72)],
+    'T+': [SPIN(1, 0.36)], 'T-': [SPIN(-1, 0.36)],
+    'X2': [{ ...SPIN(1, 0.3) }, { ...SPIN(1, 0.3), f: 0.5 }],
+    'J': [{ f: 0, d: 0.2, w: [100, 100] }, { f: 0.5, d: 0.2, w: [-100, -100] }],
+    'K': [{ ...SPIN(1, 0.2) }, { ...SPIN(-1, 0.2), f: 0.5 }],
+    'Z': [{ ...SPIN(1, 0.3) }, { ...SPIN(-1, 0.3), f: 0.5 }],
     'P': [{ f: 0, d: 1, pose: 1 }],
     'FIN': [{ f: 0, d: 1, fin: 1 }],
   };
@@ -508,10 +510,13 @@
       if (p === 'CF2' || p === 'CB2') {
         // 느린 부분: 두 마디에 걸쳐 천천히 원 한 바퀴 (반지름 2cm, 안쪽 바퀴는 살짝 뒤로) → 전체 지름 약 19cm
         // 정방향(CF2)으로 돈 뒤 같은 원을 되감기(CB2) → 자리를 벗어나지 않음
-        const R = 2, outer = (R + hw) * 2 * Math.PI * k, inner = (R - hw) * 2 * Math.PI * k, sg = p === 'CF2' ? 1 : -1;
+        // 두 바퀴 속도 비율 = (R+반폭):(R-반폭) → 원 크기는 속도 비율로만 정해짐 (반지름 2cm, 지름 약 20cm)
+        const R = 2, ratio = (R - hw) / (R + hw), sg = p === 'CF2' ? 1 : -1;
         const nb = Math.min(8, B.length - i0);
         let dur = 0; for (let j = 0; j < nb; j++) dur += beatLen(i0 + j);
-        ev.push({ t: B[i0], L: sg * outer, R: sg * inner, dur: dur * 0.95 });
+        const outerSp = 28;   // 두 마디에 약 한 바퀴 (천천히)
+        ev.push({ t: B[i0], w: [sg * outerSp, sg * Math.round(outerSp * ratio)] });
+        ev.push({ t: B[i0] + dur * 0.97, w: [0, 0] });
         ev.push({ t: B[i0], face: [heart, heart] });
         for (let j = 0; j < nb; j++) ev.push({ t: B[i0 + j], led: [pal[(i0 + j) % pal.length], pal[(i0 + j + 3) % pal.length]] });
         for (let j = 0; j < nb; j += 2) ev.push({ t: B[i0 + j], face: j % 4 ? [MX.ring, MX.ring] : [heart, heart] });
@@ -525,13 +530,11 @@
         ev.push({ t: B[i], led: [c0, c1] });
         for (const m of BEAT_MOVES[p[j]] || []) {
           const t = B[i] + m.f * bl, dur = m.d * bl;
-          if (m.rot) { ev.push({ t, L: m.rot * tk, R: -m.rot * tk, dur }); totalRot += m.rot; }
-          if (m.mv) ev.push({ t, L: m.mv * k, R: m.mv * k, dur });
+          if (m.w) { ev.push({ t, w: m.w }); ev.push({ t: t + dur, w: [0, 0] }); }
           if (m.pose) { ev.push({ t, led: ['#ffffff', '#ffffff'], face: [MX.full, MX.full] }); ev.push({ t: t + bl * 0.5, led: [c0, c1], face: [MX.dot, MX.dot] }); }
           if (m.fin) {
             // 마지막엔 처음 방향(앞)을 보도록 회전하고 멈춤
-            let back = -(((totalRot % 360) + 540) % 360 - 180);
-            if (Math.abs(back) > 1) { ev.push({ t, L: back * tk, R: -back * tk, dur: bl * 0.9 }); totalRot += back; }
+            ev.push({ t, w: [100, -100] }); ev.push({ t: t + bl * 0.72, w: [0, 0] });   // 마지막 한 바퀴 돌고
             ev.push({ t: t + bl * 0.95, stop: 1, led: [song.color, song.color], face: [heart, heart] });
             ev.push({ t, led: ['#ffffff', '#ffffff'], face: [MX.full, MX.full] });
           }
@@ -610,8 +613,8 @@
     try {
       for (const e of ev) {
         await waitFor(e.t);
-        if (e.stop) this._write(P.aggregate([P.continuous(0, 0, 0), P.continuous(1, 0, 0)], 2, 0));
-        if (e.L !== undefined) this._fireSteps(e.L, e.R, e.dur);
+        if (e.stop) this._fireWheels(0, 0);
+        if (e.w) this._fireWheels(e.w[0], e.w[1]);
         if (e.led && (!this._busy() || e.stop)) for (let c = 0; c < 2; c++) {
           const h = e.led[c].replace('#', '');
           this._write(P.colorLED(c, parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16)));
