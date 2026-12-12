@@ -294,8 +294,7 @@
             this._fireWheels(...MOVE.L);
             setTimeout(() => { if (!this.stopped && this.connected) this._fireWheels(...MOVE.R); }, beatMs / 2);
           } else this._fireWheels(...(MOVE[m] || MOVE.S));
-          this._fireLED(b % 2 ? '#ffffff' : RAINBOW[(bar * 2 + b / 2) % RAINBOW.length]);
-          if (b === 0 && face) for (let c = 0; c < Math.min(2, this.count); c++) this._write(matrixBytes(c, face));
+          if (bar === 0 && b === 0) { this._fireLED(song.color); if (face) for (let c = 0; c < Math.min(2, this.count); c++) this._write(matrixBytes(c, face)); } // LED·매트릭스는 처음 한 번만 (모터 우선)
         }
       }
       await waitUntil(bars * 4 * beatMs);
@@ -497,37 +496,34 @@
       if (i0 >= B.length) break;
       const p = plan[bar], nb = Math.min(4, B.length - i0);
       if (p === 'CF' || p === 'CB') {
-        // 원: 두 바퀴 속도 비율로 반지름 2cm(지름 약 20cm) 원, 한 마디에 한 바퀴. CB는 같은 원을 되감기
-        const R = 2, ratio = (R - hw) / (R + hw), sg = p === 'CF' ? 1 : -1;
+        // 원: 두 바퀴 속도 비율로 반지름 8cm 원(바깥 바퀴 지름 약 26cm), 한 마디에 한 바퀴. CB는 같은 원을 되감기
+        const R = 8, ratio = (R - hw) / (R + hw), sg = p === 'CF' ? 1 : -1;
         let dur = 0; for (let j = 0; j < nb; j++) dur += beatLen(i0 + j);
         const outerSp = Math.min(100, Math.round(2 * Math.PI * (R + hw) / dur / CMPS));
-        ev.push({ t: B[i0], w: [sg * outerSp, sg * Math.round(outerSp * ratio)], face: [heart, heart] });
-        for (let j = 0; j < nb; j++) ev.push({ t: B[i0 + j], led: [pal[(i0 + j) % pal.length], pal[(i0 + j + 3) % pal.length]] });
-        if (nb > 2) ev.push({ t: B[i0 + 2], face: [MX.ring, MX.ring] });
+        ev.push({ t: B[i0], w: [sg * outerSp, sg * Math.round(outerSp * ratio)] });
         continue;
       }
-      const f = MX[BAR_FACES[bar % BAR_FACES.length]];
-      ev.push({ t: B[i0], face: [f, f] });
+      if (bar === 0) ev.push({ t: B[0], face: [MX.star, MX.star] });   // 매트릭스는 시작·끝에만 (모터 명령 우선)
       for (let j = 0; j < nb && j < p.length; j++) {
         const i = i0 + j, bl = beatLen(i), t = B[i], m = p[j];
-        const fb = Math.min(100, Math.max(30, Math.round(10 / bl / CMPS)));   // 한 박자에 약 10cm
-        ev.push({ t, led: [pal[i % pal.length], pal[(i + 2) % pal.length]] });
+        const fb = Math.min(100, Math.max(40, Math.round(18 / bl / CMPS)));   // 한 박자에 약 18cm (50cm 안)
         switch (m) {
           case 'X': ev.push({ t, w: [100, -100] }); break;
           case 'Y': ev.push({ t, w: [-100, 100] }); break;
-          case 'R': ev.push({ t, w: [80, -80] }); break;
-          case 'L': ev.push({ t, w: [-80, 80] }); break;
+          case 'R': ev.push({ t, w: [100, -100] }); break;
+          case 'L': ev.push({ t, w: [-100, 100] }); break;
           case 'F': ev.push({ t, w: [fb, fb] }); break;
           case 'B': ev.push({ t, w: [-fb, -fb] }); break;
-          case 'w': ev.push({ t, w: [-90, 90] }); ev.push({ t: t + bl / 2, w: [90, -90], led: ['#ffffff', '#ffffff'] }); break;
-          case 'S': ev.push({ t, w: [0, 0], led: ['#ffffff', '#ffffff'], face: [MX.full, MX.full] }); break;
+          case 'w': ev.push({ t, w: [-100, 100] }); ev.push({ t: t + bl / 2, w: [100, -100] }); break;
+          case 'S': ev.push({ t, w: [0, 0] }); break;
           case 'FIN':
-            ev.push({ t, w: [100, -100], led: ['#ffffff', '#ffffff'], face: [MX.full, MX.full] });
-            ev.push({ t: t + bl * 0.9, stop: 1, led: [song.color, song.color], face: [heart, heart] });
+            ev.push({ t, w: [100, -100] });
+            ev.push({ t: t + bl * 0.9, stop: 1, face: [heart, heart] });
             break;
         }
       }
     }
+    ev.push({ t: B[0], led: [song.color, song.color] });           // LED는 시작할 때 한 번만
     const lastT = B[B.length - 1] + beatLen(B.length - 1);
     ev.push({ t: lastT, stop: 1 });
     ev.sort((a, b) => a.t - b.t);
