@@ -201,12 +201,16 @@
     const d = e.detail;
     if (d.step === 'press') {
       drawCubes(0, bot.count);
-      showProgress('큐브 연결', '1번 큐브의 노란 버튼을 두 번 눌러 주세요',
+      showProgress('큐브 연결', (bot.groupId !== '00' ? `그룹 ${bot.groupId} · ` : '') + '1번째 큐브의 노란 버튼을 두 번 눌러 주세요',
         `큐브 전원이 켜져 있어야 해요. 그룹 ID: <b>${bot.groupId}</b><br>여러 번 눌러도 안 되면 큐브를 껐다 켜 보세요.`);
     } else if (d.step === 'multi') {
-      drawCubes(d.got, d.need);
-      showProgress('큐브 연결', `${d.got + 1}번 큐브의 노란 버튼을 두 번 눌러 주세요`,
-        `연결된 큐브: ${d.got} / ${d.need}<br>큐브 번호는 버튼을 누른 순서대로 정해져요.${bot.info.robot ? '<br><b>왼쪽 바퀴 큐브를 먼저</b> 연결하세요.' : ''}`);
+      const got = Math.min(d.got, d.need);
+      const gid = bot.groupId && bot.groupId !== '00' ? `그룹 ${bot.groupId} · ` : '';
+      drawCubes(got, d.need);
+      showProgress('큐브 연결', `${gid}${got + 1}번째 큐브의 노란 버튼을 두 번 눌러 주세요`,
+        `연결된 큐브: ${got} / ${d.need}<br>큐브 번호는 버튼을 누른 순서대로 정해져요.` +
+        (bot.groupId !== '00' ? `<br>그룹 ID가 <b>${bot.groupId}</b>번인 큐브만 연결돼요.` : '') +
+        (bot.info.robot ? '<br><b>왼쪽 바퀴 큐브를 먼저</b> 연결하세요.' : ''));
     } else {
       $('#pgCubes').innerHTML = '';
       showProgress('연결 중…', d.text, '');

@@ -393,7 +393,7 @@
       const n = this.count;
       const full = new Promise((resolve) => { this._fullWait = resolve; });
       await this._write(n === 1 ? P.orangeConnect() : P.multirole(n, this.groupId));
-      if (n > 1) this._emit('status', { text: `나머지 큐브의 노란 버튼을 두 번씩 눌러 주세요 (1/${n})`, step: 'multi', got: 1, need: n });
+      if (n > 1) this._emit('status', { step: 'multi', got: 1, need: n });
       await full;
       this.connected = true;
       this._emit('connect', { name: this.link.name, kind: this.link.kind, count: n });
@@ -457,20 +457,27 @@
         return;
       }
       switch (v[6]) {
-        case 0xad: // 큐브 n개 중 몇 개 연결됨 / 하위 큐브 끊김
-          if (v.length === 18 && this.connected && this.count - 1 > v[9]) {
+        case 0xad: { // 큐브 n개 중 몇 개 연결됨 / 하위 큐브 끊김
+          // 그룹 ID를 쓰면 [9]에 그룹 모드 표시(0x1a 등)가 오므로, 큐브 개수보다 큰 값은 순서로 보지 않음
+          const idx = v[9];
+          if (this.debug || !this.connected) console.log('[핑퐁] 연결 신호 0xad', hex(v));
+          if (idx >= this.count) break;
+          if (v.length === 18 && this.connected && this.count - 1 > idx) {
             this._emit('lost', {});
             this._write(P.reboot());
             this.disconnect(false);
             return;
           }
-          if (!this.connected) this._emit('status', { text: `나머지 큐브의 노란 버튼을 두 번씩 눌러 주세요 (${v[9] + 1}/${this.count})`, step: 'multi', got: v[9] + 1, need: this.count });
+          if (!this.connected) this._emit('status', { step: 'multi', got: idx + 1, need: this.count });
           break;
+        }
         case 0xce:
           if (v.length === 14 && this._fullWait) { const f = this._fullWait; this._fullWait = null; f(); }
           break;
         case 0xae:
-          if (v.length === 18 && v[9] === this.count - 1 && this._fullWait) { const f = this._fullWait; this._fullWait = null; f(); }
+          console.log('[핑퐁] 연결 완료 신호 0xae', hex(v));
+          // 원본은 [9] === 큐브수-1 일 때 완료. 그룹 모드 표시값(큐브수보다 큰 값)이 와도 완료로 봄
+          if (v.length === 18 && v[9] >= this.count - 1 && this._fullWait) { const f = this._fullWait; this._fullWait = null; f(); }
           break;
         case 0xb8:
           if (v.length === 20) this._onSensor(v);

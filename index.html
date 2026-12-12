@@ -7,7 +7,7 @@
   <meta name="description" content="설치 없이 브라우저에서 핑퐁로봇을 블록코딩으로 조종하는 웹 플랫폼 (USB 동글·블루투스)">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=1">
+  <link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
   <header class="topbar">
@@ -122,14 +122,14 @@
 
       <p class="step">③ 연결 방법</p>
       <div class="connectbtns">
+        <button class="btn bigbtn ble" id="btnBLE">
+          <span class="ic">📶</span><b>블루투스로 연결</b><small>노트북 블루투스로 큐브에 바로 연결</small>
+        </button>
         <button class="btn bigbtn usb" id="btnUSB">
           <span class="ic">🔌</span><b>USB 동글로 연결</b><small>핑퐁 동글(링크)을 노트북에 꽂았을 때</small>
         </button>
-        <button class="btn bigbtn ble" id="btnBLE">
-          <span class="ic">📶</span><b>블루투스로 연결</b><small>동글 없이 노트북 블루투스로</small>
-        </button>
       </div>
-      <p class="hint">목록에 안 보이면 <b>Shift를 누른 채</b> 버튼을 누르면 모든 기기가 보여요.</p>
+      <p class="hint">블루투스 목록에는 그룹 ID에 맞는 큐브(예: <b>PINGPONG.02.AIR</b>)만 보여요. 안 보이면 <b>Shift를 누른 채</b> 누르면 모든 기기가 보여요.</p>
 
       <details class="teacher">
         <summary>선생님 도구</summary>
@@ -156,8 +156,8 @@
   <script src="lib/blockly/javascript_compressed.js"></script>
   <script src="lib/blockly/python_compressed.js"></script>
   <script src="lib/blockly/msg/ko.js"></script>
-  <script src="js/pingpong.js?v=1"></script>
-  <script src="js/blocks.js?v=1"></script>
-  <script src="js/app.js?v=1"></script>
+  <script src="js/pingpong.js?v=2"></script>
+  <script src="js/blocks.js?v=2"></script>
+  <script src="js/app.js?v=2"></script>
 </body>
 </html>
