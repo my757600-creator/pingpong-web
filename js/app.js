@@ -120,8 +120,8 @@
     const hl = async (id) => { if (bot.stopped) throw new PingPong.StopError(); workspace.highlightBlock(id); };
     const stopAll = async () => { await stop(); throw new PingPong.StopError(); };
     try {
-      const fn = new AsyncFunction('pp', '__trap', '__hl', '__stopAll', '__rgb', code);
-      await fn(bot, trap, hl, stopAll, rgb);
+      const fn = new AsyncFunction('pp', '__trap', '__hl', '__stopAll', '__rgb', '__cam', '__camStop', code);
+      await fn(bot, trap, hl, stopAll, rgb, camStart, camStop);
     } catch (e) {
       if (!(e instanceof PingPong.StopError) && e.message !== 'STOP') {
         console.error(e, '\n' + code);
@@ -135,6 +135,7 @@
   }
   async function stop() {
     try { PPShow.stopMusic(); } catch (e) {}
+    try { if (aiDrive) setAiDrive(false); } catch (e) {}
     await bot.stopAll();
     workspace.highlightBlock(null);
   }
@@ -538,6 +539,135 @@
 
   $('#btnShowStop').onclick = stop;
   buildShow();
+
+  /* ---------------- AI 조종 (손·얼굴 인식) ---------------- */
+  let aiMode = null, aiDrive = false, aiLastSent = 0, aiParty = 0, aiHorn = 0;
+  const camBox = $('#camBox');
+  async function camStart(mode) {
+    if (PPVision.state.on && PPVision.state.mode === mode) return;
+    camBox.classList.remove('hidden');
+    $('#camLabel').textContent = '인식 준비 중…';
+    $('#aiWhat').textContent = '인식 준비 중… (처음엔 몇 초 걸려요)';
+    try { await PPVision.start(mode, $('#camVideo'), $('#camCanvas')); }
+    catch (e) { camBox.classList.add('hidden'); toast(e.message, true); throw e; }
+    aiMode = mode;
+    $$('.aimode').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    $('#aiGuideHand').classList.toggle('hidden', mode !== 'hand');
+    $('#aiGuideFace').classList.toggle('hidden', mode !== 'face');
+    $('#btnAiDrive').disabled = false;
+    if (mode === 'face') toast('1초 동안 화면을 똑바로 봐 주세요 (정면 맞추는 중)');
+  }
+  async function camStop() {
+    setAiDrive(false);
+    await PPVision.stop();
+    aiMode = null;
+    camBox.classList.add('hidden');
+    $$('.aimode').forEach(b => b.classList.remove('active'));
+    $('#btnAiDrive').disabled = true;
+    $('#aiIcon').textContent = '📷'; $('#aiWhat').textContent = '카메라가 꺼져 있어요'; $('#aiCmd').textContent = '위에서 손 인식이나 얼굴 인식을 눌러 주세요';
+  }
+  function setAiDrive(on) {
+    aiDrive = on;
+    const b = $('#btnAiDrive');
+    b.textContent = on ? '■ 로봇 멈추기' : '🚗 로봇 움직이기 시작';
+    b.classList.toggle('drive-on', on);
+    bot._dw = null;
+    if (!on && bot.connected) { try { bot._fireWheels(0, 0); } catch (e) {} }
+  }
+  $$('.aimode').forEach(b => b.onclick = () => camStart(b.dataset.mode).catch(() => {}));
+  $('#btnCamOff').onclick = camStop;
+  $('#camClose').onclick = camStop;
+  $('#btnAiCalib').onclick = () => { PPVision.recalibrate(); toast('1초 동안 화면을 똑바로 봐 주세요'); };
+  $('#aiSpeed').oninput = () => { $('#aiSpeedVal').textContent = $('#aiSpeed').value; };
+  $('#btnAiDrive').onclick = () => {
+    if (aiDrive) return setAiDrive(false);
+    if (!needBot()) return;
+    if (running || showBusy) return toast('블록 실행이나 공연이 끝난 뒤에 눌러 주세요', true);
+    bot.begin();
+    setAiDrive(true);
+  };
+
+  // 인식 결과 → 오토카 명령 [왼쪽 바퀴, 오른쪽 바퀴, 설명]
+  function aiCommand(s) {
+    const sp = Number($('#aiSpeed').value);
+    if (aiMode === 'hand') {
+      const h = s.hand;
+      if (!h.seen) return [0, 0, '손이 안 보여요 → 멈춤'];
+      switch (h.gesture) {
+        case 'open': {
+          const steer = Math.max(-1, Math.min(1, (h.x - 50) / 35));
+          if (Math.abs(steer) < 0.25) return [sp, sp, '앞으로'];
+          return steer < 0 ? [Math.round(sp * (1 + steer * 0.8)), sp, '왼쪽으로 돌며 앞으로'] : [sp, Math.round(sp * (1 - steer * 0.8)), '오른쪽으로 돌며 앞으로'];
+        }
+        case 'fist': return [0, 0, '멈춤'];
+        case 'thumb_down': return [-sp, -sp, '뒤로'];
+        case 'point': return h.x < 50 ? [-sp, sp, '왼쪽으로 제자리 회전'] : [sp, -sp, '오른쪽으로 제자리 회전'];
+        case 'victory': return [100, -100, '빙글빙글'];
+        case 'thumb_up': return [0, 0, '삐! 하트', 'party'];
+      }
+      return [0, 0, '모르는 손 모양 → 멈춤'];
+    }
+    const f = s.face;
+    if (!f.seen) return [0, 0, '얼굴이 안 보여요 → 멈춤'];
+    const extra = f.mouthOpen ? 'horn' : null;
+    switch (f.dir) {
+      case 'up': return [sp, sp, '앞으로', extra];
+      case 'down': return [-sp, -sp, '뒤로', extra];
+      case 'left': return [-Math.round(sp * 0.8), Math.round(sp * 0.8), '왼쪽으로 회전', extra];
+      case 'right': return [Math.round(sp * 0.8), -Math.round(sp * 0.8), '오른쪽으로 회전', extra];
+    }
+    return [0, 0, '정면 → 멈춤', extra];
+  }
+  const FACE_ICON = { left: '⬅️', right: '➡️', up: '⬆️', down: '⬇️', center: '🙂' };
+  PPVision.onChange((s) => {
+    if (!s.on) return;
+    let icon, what;
+    if (aiMode === 'hand') {
+      const g = PPVision.GESTURES[s.hand.seen ? s.hand.gesture : 'none'];
+      icon = s.hand.seen ? g.icon : '🖐️'; what = s.hand.seen ? `${g.name} (위치 ${s.hand.x})` : '손을 카메라에 보여 주세요';
+    } else {
+      icon = s.face.seen ? (s.face.mouthOpen ? '😮' : FACE_ICON[s.face.dir]) : '🙂';
+      what = s.face.seen ? `좌우 ${s.face.yaw}° · 위아래 ${s.face.pitch}°${s.face.mouthOpen ? ' · 입 벌림' : ''}` : '얼굴을 카메라에 보여 주세요';
+    }
+    const cmd = aiCommand(s);
+    $('#aiIcon').textContent = icon; $('#aiWhat').textContent = what;
+    $('#aiCmd').textContent = (aiDrive ? '🚗 ' : '(멈춤 상태) ') + cmd[2];
+    $('#camLabel').textContent = icon + ' ' + cmd[2];
+    if (!aiDrive || !bot.connected) return;
+    const now = performance.now();
+    if (now - aiLastSent < 120) return;                     // 너무 자주 보내지 않기
+    aiLastSent = now;
+    if (bot.count >= 2) bot._fireWheels(cmd[0], cmd[1]);
+    else { const v = Math.round((cmd[0] + cmd[1]) / 2); if (bot._ai1 !== v) { bot._ai1 = v; bot._write(PingPong.Packets.continuous(0, 0, v)); } }
+    if (cmd[3] === 'party' && now - aiParty > 2500) {
+      aiParty = now;
+      bot._write(PingPong.Packets.note(0, 72, 15, 1));
+      for (let c = 0; c < Math.min(2, bot.count); c++) {
+        const st = new Uint8Array(8), bits = PP_PRESETS['하트'];
+        for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) st[(i + 1) % 8] += Number(bits[j + 8 * (7 - i)]) << (7 - j);
+        bot._write(PingPong.Packets.matrixPicture(0xe2, c, st));
+      }
+    }
+    if (cmd[3] === 'horn' && now - aiHorn > 1500) { aiHorn = now; bot._write(PingPong.Packets.note(0, 60, 12, 1)); }
+  });
+  bot.addEventListener('disconnect', () => setAiDrive(false));
+
+  // 블록 예제: 손으로 운전하기
+  $('#btnAiExample').onclick = () => {
+    if (!confirm('지금 블록을 지우고 "손으로 운전하기" 예제를 불러올까요?')) return;
+    const N = (n) => ({ shadow: { type: 'math_number', fields: { NUM: n } } });
+    const wheels = (l, r) => ({ type: 'pp_robot_wheels', inputs: { L: N(l), R: N(r) } });
+    const branch = (g, act) => ({ IF: { block: { type: 'pp_hand_is', fields: { G: g } } }, DO: { block: act } });
+    const ifBlock = { type: 'controls_if', extraState: { elseIfCount: 3, hasElse: true }, inputs: {} };
+    [['open', wheels(50, 50)], ['fist', wheels(0, 0)], ['thumb_down', wheels(-50, -50)], ['victory', wheels(80, -80)]].forEach(([g, act], i) => {
+      const b = branch(g, act); ifBlock.inputs['IF' + i] = b.IF; ifBlock.inputs['DO' + i] = b.DO;
+    });
+    ifBlock.inputs.ELSE = { block: wheels(0, 0) };
+    if (!bot.info.robot && bot.model !== 'g2') applyModel('autocar');
+    loadWorkspace({ blocks: { languageVersion: 0, blocks: [{ type: 'pp_start', x: 40, y: 40, next: { block: {
+      type: 'pp_cam_start', fields: { MODE: 'hand' }, next: { block: { type: 'pp_forever', inputs: { DO: { block: ifBlock } } } } } } }] } });
+    toast('예제를 불러왔어요. 연결 후 [▶ 실행]을 누르고 손을 보여 주세요');
+  };
 
   /* ---------------- 센서 표시 ---------------- */
   const SHAPE_LABEL = [['■', 'rectangle'], ['★', 'star'], ['●', 'circle'], ['▲', 'triangle'], ['♥', 'heart'], ['○', 'none']];

@@ -8,14 +8,14 @@
   <link rel="manifest" href="manifest.json">
   <script>
     // 새 버전이 올라오면 저장된 옛 화면 대신 새 화면으로 자동으로 바꿈 (깃허브 페이지는 10분까지 옛 파일을 보여줄 수 있음)
-    window.PP_VERSION = '11';
+    window.PP_VERSION = '12';
     document.addEventListener('DOMContentLoaded', () => { const t = document.getElementById('verTag'); if (t) t.textContent = 'v' + window.PP_VERSION; });
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
       if (j.v !== window.PP_VERSION && !location.search.includes('r=' + j.v)) location.replace(location.pathname + '?r=' + j.v + location.hash);
     }).catch(() => {});
   </script>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=11">
+  <link rel="stylesheet" href="css/style.css?v=12">
 </head>
 <body>
   <header class="topbar">
@@ -58,6 +58,7 @@
       <nav class="tabs">
         <button class="tab active" data-tab="remote">리모컨</button>
         <button class="tab" data-tab="show">공연</button>
+        <button class="tab" data-tab="ai">AI 조종</button>
         <button class="tab" data-tab="sensor">센서</button>
         <button class="tab" data-tab="code">코드</button>
       </nav>
@@ -106,6 +107,46 @@
         <button class="btn stop wide" id="btnShowStop">■ 멈추기</button>
       </section>
 
+      <!-- AI 조종 (손·얼굴 인식) -->
+      <section class="tabpage" id="tab-ai">
+        <p class="hint">노트북 카메라로 손 모양이나 얼굴 방향을 알아보고 오토카를 움직여요. 영상은 이 노트북 안에서만 처리돼요.</p>
+        <div class="row aimodes">
+          <button class="btn aimode" data-mode="hand">✋ 손 인식</button>
+          <button class="btn aimode" data-mode="face">🙂 얼굴 인식</button>
+        </div>
+        <div class="aistatus"><span id="aiIcon" class="aiicon">📷</span><div><b id="aiWhat">카메라가 꺼져 있어요</b><small id="aiCmd">위에서 손 인식이나 얼굴 인식을 눌러 주세요</small></div></div>
+        <button class="btn run wide" id="btnAiDrive" disabled>🚗 로봇 움직이기 시작</button>
+        <label class="slider">속도 <input id="aiSpeed" type="range" min="20" max="100" value="60"><b id="aiSpeedVal">60</b></label>
+        <div id="aiGuideHand" class="aiguide hidden">
+          <h4>손 모양 → 오토카</h4>
+          <table>
+            <tr><td>✋</td><td>손바닥</td><td>앞으로 (손을 왼쪽·오른쪽에 두면 그쪽으로 돌며 감)</td></tr>
+            <tr><td>✊</td><td>주먹</td><td>멈춤</td></tr>
+            <tr><td>👎</td><td>엄지 아래</td><td>뒤로</td></tr>
+            <tr><td>☝️</td><td>검지</td><td>손 있는 쪽으로 제자리 회전</td></tr>
+            <tr><td>✌️</td><td>브이</td><td>빙글빙글 돌기</td></tr>
+            <tr><td>👍</td><td>엄지 위</td><td>멈추고 "삐!" + 하트</td></tr>
+          </table>
+        </div>
+        <div id="aiGuideFace" class="aiguide hidden">
+          <h4>얼굴 → 오토카</h4>
+          <table>
+            <tr><td>⬆️</td><td>고개 들기</td><td>앞으로</td></tr>
+            <tr><td>⬇️</td><td>고개 숙이기</td><td>뒤로</td></tr>
+            <tr><td>⬅️</td><td>고개 왼쪽</td><td>왼쪽으로 회전</td></tr>
+            <tr><td>➡️</td><td>고개 오른쪽</td><td>오른쪽으로 회전</td></tr>
+            <tr><td>🙂</td><td>정면</td><td>멈춤</td></tr>
+            <tr><td>😮</td><td>입 크게 벌리기</td><td>"빵빵!" 소리</td></tr>
+          </table>
+          <button class="btn small" id="btnAiCalib">정면 다시 맞추기</button>
+        </div>
+        <div class="row">
+          <button class="btn small" id="btnAiExample">🧩 블록 예제 불러오기</button>
+          <button class="btn small ghost" id="btnCamOff">카메라 끄기</button>
+        </div>
+        <p class="hint">블록 [AI 카메라] 분류로 학생이 직접 "손 모양이 ✋이면 앞으로" 같은 규칙을 코딩할 수도 있어요.</p>
+      </section>
+
       <!-- 센서 -->
       <section class="tabpage" id="tab-sensor">
         <p class="hint">로봇이 연결되고 3초쯤 지나면 값이 실시간으로 바뀌어요.</p>
@@ -126,6 +167,12 @@
     </aside>
   </main>
 
+  <div id="camBox" class="cambox hidden">
+    <video id="camVideo" playsinline muted></video>
+    <canvas id="camCanvas"></canvas>
+    <div class="camlabel" id="camLabel"></div>
+    <button class="camclose" id="camClose" title="카메라 끄기">✕</button>
+  </div>
   <div id="toast" class="toast"></div>
   <div id="dropHint" class="drophint hidden">🎵 여기에 놓으면 음악이 들어가요</div>
 
@@ -213,9 +260,10 @@
   <script src="lib/blockly/javascript_compressed.js"></script>
   <script src="lib/blockly/python_compressed.js"></script>
   <script src="lib/blockly/msg/ko.js"></script>
-  <script src="js/pingpong.js?v=11"></script>
-  <script src="js/show.js?v=11"></script>
-  <script src="js/blocks.js?v=11"></script>
-  <script src="js/app.js?v=11"></script>
+  <script src="js/pingpong.js?v=12"></script>
+  <script src="js/show.js?v=12"></script>
+  <script src="js/vision.js?v=12"></script>
+  <script src="js/blocks.js?v=12"></script>
+  <script src="js/app.js?v=12"></script>
 </body>
 </html>

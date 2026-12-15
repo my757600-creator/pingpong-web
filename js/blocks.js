@@ -13,7 +13,7 @@
 
   const C = {
     start: '#FFAB19', robot: '#4C97FF', motor: '#3373CC', matrix: '#0FBD8C', led: '#FF6680',
-    sound: '#CF63CF', servo: '#9966FF', sensor: '#5CB1D6', ext: '#7A8597',
+    sound: '#CF63CF', servo: '#9966FF', sensor: '#5CB1D6', ext: '#7A8597', ai: '#E6569E',
   };
 
   /* ---------------- 공통 메뉴 ---------------- */
@@ -222,6 +222,19 @@
       tooltip: '근접은 큐브 기본 센서, 나머지는 큐브에 꽂은 확장 센서 값' },
     { type: 'pp_battery', message0: '%1%2 배터리(%)', args0: [CL, CUBE], output: 'Number', colour: C.sensor, tooltip: '펌웨어 1.0.4.85 이상에서 표시 (-1이면 알 수 없음)' },
 
+    /* ---------- AI 카메라 (손·얼굴 인식) ---------- */
+    { type: 'pp_cam_start', message0: '📷 카메라 켜고 %1 시작하기', args0: [dd('MODE', [['✋ 손 인식', 'hand'], ['🙂 얼굴 인식', 'face']])], ...stmt, colour: C.ai,
+      tooltip: '노트북 카메라로 손 모양이나 얼굴 방향을 알아봐요 (처음엔 인식 파일을 받느라 몇 초 걸려요)' },
+    { type: 'pp_cam_stop', message0: '📷 카메라 끄기', ...stmt, colour: C.ai },
+    { type: 'pp_hand_is', message0: '손 모양이 %1 인가?', args0: [dd('G', [['✋ 손바닥', 'open'], ['✊ 주먹', 'fist'], ['👍 엄지 위', 'thumb_up'], ['👎 엄지 아래', 'thumb_down'], ['✌️ 브이', 'victory'], ['☝️ 검지', 'point']])],
+      output: 'Boolean', colour: C.ai },
+    { type: 'pp_hand_seen', message0: '손이 보이는가?', output: 'Boolean', colour: C.ai },
+    { type: 'pp_hand_pos', message0: '손 위치 %1', args0: [dd('A', [['가로 (왼쪽 0 ~ 오른쪽 100)', 'x'], ['세로 (위 0 ~ 아래 100)', 'y']])], output: 'Number', colour: C.ai },
+    { type: 'pp_face_is', message0: '얼굴 방향이 %1 인가?', args0: [dd('D', [['⬅️ 왼쪽', 'left'], ['➡️ 오른쪽', 'right'], ['⬆️ 위', 'up'], ['⬇️ 아래', 'down'], ['🙂 정면', 'center']])],
+      output: 'Boolean', colour: C.ai },
+    { type: 'pp_face_mouth', message0: '입을 벌렸는가?', output: 'Boolean', colour: C.ai },
+    { type: 'pp_face_val', message0: '고개 %1 각도', args0: [dd('A', [['좌우 (왼쪽 +)', 'yaw'], ['위아래 (위 +)', 'pitch']])], output: 'Number', colour: C.ai },
+
     /* ---------- 아두이노 확장 ---------- */
     { type: 'pp_ard_analog', message0: '%1%2 아두이노 %3 센서 값', args0: [CL, CUBE, dd('PORT', ANALOG)], output: 'Number', colour: C.ext },
     { type: 'pp_ard_digital', message0: '%1%2 아두이노 디지털 %3 번 포트를 %4 하기', args0: [CL, CUBE, dd('PORT', DIGITAL), dd('ON', [['켜기', '1'], ['끄기', '0']])], ...stmt, colour: C.ext },
@@ -314,6 +327,14 @@
   J['pp_tilt'] = (b) => [`pp.tilt(${cube(b)}, ${q(b.getFieldValue('DIR'))})`, JO.FUNCTION_CALL];
   J['pp_sensor'] = (b) => [`pp.sensor(${cube(b)}, ${q(b.getFieldValue('S'))})`, JO.FUNCTION_CALL];
   J['pp_battery'] = (b) => [`pp.battery(${cube(b)})`, JO.FUNCTION_CALL];
+  J['pp_cam_start'] = (b) => `await __cam(${q(b.getFieldValue('MODE'))});\n`;
+  J['pp_cam_stop'] = () => `await __camStop();\n`;
+  J['pp_hand_is'] = (b) => [`(PPVision.state.hand.seen && PPVision.state.hand.gesture === ${q(b.getFieldValue('G'))})`, JO.LOGICAL_AND];
+  J['pp_hand_seen'] = () => ['PPVision.state.hand.seen', JO.MEMBER];
+  J['pp_hand_pos'] = (b) => [`PPVision.state.hand.${b.getFieldValue('A')}`, JO.MEMBER];
+  J['pp_face_is'] = (b) => [`(PPVision.state.face.seen && PPVision.state.face.dir === ${q(b.getFieldValue('D'))})`, JO.LOGICAL_AND];
+  J['pp_face_mouth'] = () => ['(PPVision.state.face.seen && PPVision.state.face.mouthOpen)', JO.LOGICAL_AND];
+  J['pp_face_val'] = (b) => [`PPVision.state.face.${b.getFieldValue('A')}`, JO.MEMBER];
   J['pp_ard_analog'] = (b) => [`pp.arduinoAnalog(${cube(b)}, ${q(b.getFieldValue('PORT'))})`, JO.FUNCTION_CALL];
   J['pp_ard_digital'] = (b) => `await pp.arduinoDigital(${cube(b)}, ${q(b.getFieldValue('PORT'))}, ${b.getFieldValue('ON')});\n`;
 
@@ -377,6 +398,14 @@
   P['pp_tilt'] = (b) => [`robot.tilt(${pc(b)}, ${shape(b)})`, PO.FUNCTION_CALL];
   P['pp_sensor'] = (b) => [`robot.sensor(${pc(b)}, ${pq(b.getFieldValue('S'))})`, PO.FUNCTION_CALL];
   P['pp_battery'] = (b) => [`robot.battery(${pc(b)})`, PO.FUNCTION_CALL];
+  P['pp_cam_start'] = (b) => `camera.start(${pq(b.getFieldValue('MODE'))})\n`;
+  P['pp_cam_stop'] = () => `camera.stop()\n`;
+  P['pp_hand_is'] = (b) => [`camera.hand_is(${pq(b.getFieldValue('G'))})`, PO.FUNCTION_CALL];
+  P['pp_hand_seen'] = () => ['camera.hand_seen()', PO.FUNCTION_CALL];
+  P['pp_hand_pos'] = (b) => [`camera.hand_${b.getFieldValue('A')}()`, PO.FUNCTION_CALL];
+  P['pp_face_is'] = (b) => [`camera.face_is(${pq(b.getFieldValue('D'))})`, PO.FUNCTION_CALL];
+  P['pp_face_mouth'] = () => ['camera.mouth_open()', PO.FUNCTION_CALL];
+  P['pp_face_val'] = (b) => [`camera.face_${b.getFieldValue('A')}()`, PO.FUNCTION_CALL];
   P['pp_ard_analog'] = (b) => [`robot.analog(${pc(b)}, ${pq(b.getFieldValue('PORT'))})`, PO.FUNCTION_CALL];
   P['pp_ard_digital'] = (b) => `robot.digital(${pc(b)}, ${pq(b.getFieldValue('PORT'))}, ${b.getFieldValue('ON') === '1' ? 'True' : 'False'})\n`;
 
@@ -426,6 +455,12 @@
     ] });
     cats.push({ kind: 'category', name: '센서', colour: C.sensor, contents: [
       blk('pp_button'), blk('pp_is_tilted'), blk('pp_tilt'), blk('pp_sensor'), blk('pp_battery'),
+    ] });
+    cats.push({ kind: 'category', name: 'AI 카메라', colour: C.ai, contents: [
+      label('노트북 카메라로 손 모양·얼굴 방향 알아보기'),
+      blk('pp_cam_start'), blk('pp_cam_stop'),
+      label('손 인식'), blk('pp_hand_is'), blk('pp_hand_seen'), blk('pp_hand_pos'),
+      label('얼굴 인식'), blk('pp_face_is'), blk('pp_face_mouth'), blk('pp_face_val'),
     ] });
     cats.push({ kind: 'category', name: '아두이노', colour: C.ext, contents: [
       label('큐브에 아두이노 확장 보드를 연결했을 때'), blk('pp_ard_analog'), blk('pp_ard_digital'),
@@ -478,7 +513,9 @@
       return { code, threads: threads.length };
     },
     python(ws) {
-      return 'import time\nfrom pingpong import PingPong\nrobot = PingPong()\n\n' + PY.workspaceToCode(ws);
+      const code = PY.workspaceToCode(ws);
+      const cam = /camera\./.test(code) ? 'from ai_camera import Camera\ncamera = Camera()\n' : '';
+      return 'import time\nfrom pingpong import PingPong\nrobot = PingPong()\n' + cam + '\n' + code;
     },
     javascriptView(ws) {
       const { code } = this.javascript(ws);
