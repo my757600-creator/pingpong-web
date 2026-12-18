@@ -244,6 +244,8 @@
       if (e.name !== 'NotFoundError' && e.message !== '연결을 취소했어요') toast((e.message || '연결 실패') + ' — 다시 눌러 보세요', true);
     }
   }
+  { const cb = $('#safeStop'); let v = true; try { v = localStorage.getItem('pingpong-web-safestop') !== '0'; } catch (e) {}
+    bot.safeStop = v; if (cb) { cb.checked = v; cb.onchange = () => { bot.safeStop = cb.checked; try { localStorage.setItem('pingpong-web-safestop', cb.checked ? '1' : '0'); } catch (e) {} toast(cb.checked ? '안전 모드 켬: 연결이 끊기면 1초 안에 멈춰요' : '안전 모드 끔'); }; } }
   { const st = $('#skipState'); if (st) st.textContent = PingPong.canSkipChooser() ? '설정됨 ✓ (두 번째 연결부터 목록 창 없음)' : '아직 설정 안 됨 (목록 창이 떠요)'; }
   $('#btnUSB').onclick = (ev) => doConnect('usb', ev.shiftKey);
   $('#btnBLE').onclick = (ev) => doConnect('ble', ev.shiftKey);

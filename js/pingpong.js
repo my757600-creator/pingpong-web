@@ -275,6 +275,7 @@
       super();
       this.model = 'g1';
       this.groupId = '00';
+      this.safeStop = true;   // 연결이 끊기면 1초 안에 멈춤
       this.link = null;
       this.linked = false;     // 통로(동글/블루투스) 열림
       this.connected = false;  // 큐브 모두 연결 완료
@@ -452,6 +453,7 @@
 
     async disconnect(sendReboot = true) {
       clearTimeout(this._sensorTimer);
+      this._leashReset();
       const link = this.link;
       if (!link) return;
       if (sendReboot && this.linked) {
@@ -467,6 +469,7 @@
 
     _onClose() {
       clearTimeout(this._sensorTimer);
+      this._leashReset();
       const was = this.connected || this.linked;
       this.connected = false; this.linked = false; this.link = null;
       if (this._connectAbort) { try { this._connectAbort(); } catch (e) {} this._connectAbort = null; }
@@ -550,7 +553,54 @@
     }
 
     /* ---------------- 보내기 ---------------- */
+    /* ---- 안전 모드: 연속 회전을 '1초짜리 이동'으로 바꿔 계속 갱신 → 연결이 끊기면 1초 안에 멈춤 ---- */
+    _leashConv(list) {   // list: [[cube, sps], ...] → 패킷
+      const LEASE = 1.0;
+      const mk = (c, sps) => {
+        const rate = sps === 0 ? 0 : 99000 / (1100 - Math.abs(sps));
+        const h = P.singleByStep(c, 0, sps, Math.round(rate * LEASE)); h[12] = 2; return h;
+      };
+      if (list.length === 1) return mk(list[0][0], list[0][1]);
+      return P.aggregate(list.map(([c, sps]) => mk(c, sps)), list.length, 1);
+    }
+    _leash(bytes) {
+      if (!this.safeStop || !bytes || bytes.length < 15) return bytes;
+      const s16 = (b, i) => { const v = (b[i] << 8) | b[i + 1]; return v > 32767 ? v - 65536 : v; };
+      let items = null;
+      if (bytes[6] === 0xcc && bytes.length === 15) items = [[bytes[3], s16(bytes, 13)]];
+      else if (bytes[6] === 0xcd && bytes.length > 13 && (bytes.length - 13) % 15 === 0 && bytes[13 + 6] === 0xcc) {
+        items = [];
+        for (let k = 13; k < bytes.length; k += 15) items.push([bytes[k + 3], s16(bytes, k + 13)]);
+      }
+      if (!items) {
+        // 스텝 이동·정지 등 다른 모터 명령이 오면 해당 큐브는 갱신 대상에서 뺌
+        if (bytes[6] === 0xc1 || (bytes[6] === 0xcd && bytes[13 + 6] === 0xc1)) { this._mv = {}; this._leashTimer(); }
+        return bytes;
+      }
+      this._mv = this._mv || {};
+      for (const [c, sps] of items) this._mv[c] = sps;
+      this._leashTimer();
+      if (items.every(([, sps]) => sps === 0)) return bytes;          // 정지는 원래 명령 그대로
+      return this._leashConv(items);
+    }
+    _leashTimer() {
+      const moving = this._mv && Object.values(this._mv).some(v => v !== 0);
+      if (moving && !this._leaseT) {
+        this._leaseT = setInterval(() => {
+          if (!this.link || !this.connected) return;
+          if (this._qlen > 2) return;                                   // 밀려 있으면 이번 갱신은 건너뜀
+          const list = Object.entries(this._mv || {}).map(([c, v]) => [Number(c), v]).filter(([, v]) => v !== 0);
+          if (!list.length) return;
+          this._writeRaw(this._leashConv(list));
+        }, 400);
+      } else if (!moving && this._leaseT) { clearInterval(this._leaseT); this._leaseT = null; }
+    }
+    _leashReset() { this._mv = {}; if (this._leaseT) { clearInterval(this._leaseT); this._leaseT = null; } }
+
     _write(bytes) {
+      return this._writeRaw(this._leash(bytes));
+    }
+    _writeRaw(bytes) {
       const link = this.link;
       if (!link) return Promise.resolve();
       if (this.debug) console.log('🖥️→🧊', hex(bytes));

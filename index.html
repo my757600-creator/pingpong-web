@@ -8,14 +8,14 @@
   <link rel="manifest" href="manifest.json">
   <script>
     // 새 버전이 올라오면 저장된 옛 화면 대신 새 화면으로 자동으로 바꿈 (깃허브 페이지는 10분까지 옛 파일을 보여줄 수 있음)
-    window.PP_VERSION = '15';
+    window.PP_VERSION = '16';
     document.addEventListener('DOMContentLoaded', () => { const t = document.getElementById('verTag'); if (t) t.textContent = 'v' + window.PP_VERSION; });
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
       if (j.v !== window.PP_VERSION && !location.search.includes('r=' + j.v)) location.replace(location.pathname + '?r=' + j.v + location.hash);
     }).catch(() => {});
   </script>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=15">
+  <link rel="stylesheet" href="css/style.css?v=16">
 </head>
 <body>
   <header class="topbar">
@@ -207,6 +207,7 @@
         <p class="hint">큐브 1개만 연결한 상태에서 누르면 그 큐브에 위 그룹 ID를 저장해요. 저장 후 큐브를 껐다 켜세요.</p>
         <button class="btn small" id="btnWriteGid">연결된 큐브에 그룹 ID 저장</button>
         <button class="btn small ghost" id="btnForgetUSB">기억한 동글 지우기</button>
+        <label class="hint" style="display:block;margin-top:10px"><input type="checkbox" id="safeStop" checked> <b>안전 모드</b>: 연결이 끊기면 오토카가 1초 안에 멈춰요 (움직임이 끊겨 보이면 꺼 보세요)</label>
         <p class="hint" style="margin-top:10px"><b>블루투스 목록 창 없이 바로 연결하기</b><br>
           노트북마다 한 번만: 크롬 주소창에 <b>chrome://flags/#enable-web-bluetooth-new-permissions-backend</b> 입력 → <b>Enabled</b> → 다시 시작.<br>
           그다음 한 번만 목록에서 큐브를 페어링하면, 다음부터는 목록 창 없이 바로 <b>큐브 버튼 누르기</b> 화면이 나와요.<br>
@@ -265,10 +266,10 @@
   <script src="lib/blockly/javascript_compressed.js"></script>
   <script src="lib/blockly/python_compressed.js"></script>
   <script src="lib/blockly/msg/ko.js"></script>
-  <script src="js/pingpong.js?v=15"></script>
-  <script src="js/show.js?v=15"></script>
-  <script src="js/vision.js?v=15"></script>
-  <script src="js/blocks.js?v=15"></script>
-  <script src="js/app.js?v=15"></script>
+  <script src="js/pingpong.js?v=16"></script>
+  <script src="js/show.js?v=16"></script>
+  <script src="js/vision.js?v=16"></script>
+  <script src="js/blocks.js?v=16"></script>
+  <script src="js/app.js?v=16"></script>
 </body>
 </html>
