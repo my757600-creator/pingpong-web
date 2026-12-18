@@ -337,12 +337,21 @@
         const opts = o.showAll
           ? { acceptAllDevices: true, optionalServices: [UUID.service] }
           : { filters, optionalServices: [UUID.service] };
-        const device = (o.reuse && this.lastDevice) ? this.lastDevice : await navigator.bluetooth.requestDevice(opts);
+        let device = (o.reuse && this.lastDevice) ? this.lastDevice : null;
+        // 예전에 이 노트북에서 페어링한 내 그룹 큐브가 있으면 목록 창 없이 바로 연결 (크롬이 getDevices를 지원할 때)
+        let known = false;
+        if (!device && !o.showAll && !this._skipKnown) { device = await this._knownBleDevice(hasGroup ? 'PINGPONG.' + this.groupId + '.' : 'PINGPONG'); known = !!device; }
+        this._skipKnown = false;
+        if (!device) device = await navigator.bluetooth.requestDevice(opts);
         this.lastDevice = device;
         this.lastMode = 'ble';
         this.link = new BleLink(device, onData, onClose);
-        this._emit('status', { text: '블루투스 연결 중…' });
-        await this.link.open();
+        this._emit('status', { text: known ? `그룹 ${this.groupId} 큐브에 바로 연결 중…` : '블루투스 연결 중…' });
+        try { await this.link.open(); }
+        catch (e) {
+          if (known) { this._skipKnown = true; this.link = null; throw new Error('저장된 큐브에 바로 연결하지 못했어요. 한 번 더 누르면 목록이 떠요'); }
+          throw e;
+        }
         this.linked = true;
         await this._startCubes();
       } else {
@@ -405,6 +414,28 @@
       this._emit('connect', { name: this.link.name, kind: this.link.kind, count: n });
       clearTimeout(this._sensorTimer);
       this._sensorTimer = setTimeout(() => { if (this.connected) this._write(P.sensorsOn(0xff, 10)); }, 3000);
+    }
+
+    /** 이 사이트에 이미 허용된 블루투스 큐브 중 이름이 prefix로 시작하는 것 (없거나 지원 안 하면 null) */
+    static canSkipChooser() { return !!(navigator.bluetooth && navigator.bluetooth.getDevices); }
+    async _knownBleDevice(prefix) {
+      if (!PingPong.canSkipChooser()) return null;
+      try {
+        const list = (await navigator.bluetooth.getDevices()).filter(d => (d.name || '').startsWith(prefix));
+        if (!list.length) return null;
+        const d = list[list.length - 1];
+        // 켜져 있는지(광고 중인지) 최대 2.5초 확인 — 안 보이면 목록 창으로 넘어감
+        if (d.watchAdvertisements) {
+          const seen = await new Promise((res) => {
+            const ac = new AbortController();
+            const t = setTimeout(() => { ac.abort(); res(false); }, 2500);
+            d.addEventListener('advertisementreceived', () => { clearTimeout(t); ac.abort(); res(true); }, { once: true });
+            d.watchAdvertisements({ signal: ac.signal }).catch(() => { clearTimeout(t); res(false); });
+          });
+          if (!seen) return null;
+        }
+        return d;
+      } catch (e) { return null; }
     }
 
     /** 끊긴 로봇에 목록 없이 다시 연결 (같은 페이지에서 연결했던 큐브/동글) */

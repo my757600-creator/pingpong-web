@@ -244,6 +244,7 @@
       if (e.name !== 'NotFoundError' && e.message !== '연결을 취소했어요') toast((e.message || '연결 실패') + ' — 다시 눌러 보세요', true);
     }
   }
+  { const st = $('#skipState'); if (st) st.textContent = PingPong.canSkipChooser() ? '설정됨 ✓ (두 번째 연결부터 목록 창 없음)' : '아직 설정 안 됨 (목록 창이 떠요)'; }
   $('#btnUSB').onclick = (ev) => doConnect('usb', ev.shiftKey);
   $('#btnBLE').onclick = (ev) => doConnect('ble', ev.shiftKey);
 
