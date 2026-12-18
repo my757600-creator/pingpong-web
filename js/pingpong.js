@@ -329,10 +329,14 @@
       const onClose = () => this._onClose();
       if (o.mode === 'ble') {
         if (!PingPong.canBLE()) throw new Error('이 브라우저는 블루투스를 지원하지 않아요. 크롬·엣지·웨일로 접속하세요.');
-        const prefix = 'PINGPONG' + (this.groupId && this.groupId !== '00' ? '.' + this.groupId : '');
+        const hasGroup = this.groupId && this.groupId !== '00';
+        // 그룹 ID가 있으면 내 그룹 큐브(예: PINGPONG.11.AIR)만 목록에 보이게 함
+        const filters = hasGroup
+          ? [{ namePrefix: 'PINGPONG.' + this.groupId + '.' }]
+          : [{ namePrefix: 'PINGPONG' }, { namePrefix: 'PingPong' }, { services: [UUID.service] }];
         const opts = o.showAll
           ? { acceptAllDevices: true, optionalServices: [UUID.service] }
-          : { filters: [{ namePrefix: prefix }, { namePrefix: 'PingPong' }, { services: [UUID.service] }], optionalServices: [UUID.service] };
+          : { filters, optionalServices: [UUID.service] };
         const device = (o.reuse && this.lastDevice) ? this.lastDevice : await navigator.bluetooth.requestDevice(opts);
         this.lastDevice = device;
         this.lastMode = 'ble';

@@ -8,14 +8,14 @@
   <link rel="manifest" href="manifest.json">
   <script>
     // 새 버전이 올라오면 저장된 옛 화면 대신 새 화면으로 자동으로 바꿈 (깃허브 페이지는 10분까지 옛 파일을 보여줄 수 있음)
-    window.PP_VERSION = '12';
+    window.PP_VERSION = '13';
     document.addEventListener('DOMContentLoaded', () => { const t = document.getElementById('verTag'); if (t) t.textContent = 'v' + window.PP_VERSION; });
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
       if (j.v !== window.PP_VERSION && !location.search.includes('r=' + j.v)) location.replace(location.pathname + '?r=' + j.v + location.hash);
     }).catch(() => {});
   </script>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=12">
+  <link rel="stylesheet" href="css/style.css?v=13">
 </head>
 <body>
   <header class="topbar">
@@ -200,7 +200,7 @@
           <span class="ic">🔌</span><b>USB 동글로 연결</b><small>핑퐁 동글(링크)을 노트북에 꽂았을 때</small>
         </button>
       </div>
-      <p class="hint">블루투스 목록에는 그룹 ID에 맞는 큐브(예: <b>PINGPONG.02.AIR</b>)만 보여요. 안 보이면 <b>Shift를 누른 채</b> 누르면 모든 기기가 보여요.</p>
+      <p class="hint">블루투스 목록에는 <b>내 그룹 ID 큐브만</b> 보여요 (예: 그룹 02 → <b>PINGPONG.02.AIR</b>). 안 보이면 <b>Shift를 누른 채</b> 누르면 모든 기기가 보여요.</p>
 
       <details class="teacher">
         <summary>선생님 도구</summary>
@@ -260,10 +260,10 @@
   <script src="lib/blockly/javascript_compressed.js"></script>
   <script src="lib/blockly/python_compressed.js"></script>
   <script src="lib/blockly/msg/ko.js"></script>
-  <script src="js/pingpong.js?v=12"></script>
-  <script src="js/show.js?v=12"></script>
-  <script src="js/vision.js?v=12"></script>
-  <script src="js/blocks.js?v=12"></script>
-  <script src="js/app.js?v=12"></script>
+  <script src="js/pingpong.js?v=13"></script>
+  <script src="js/show.js?v=13"></script>
+  <script src="js/vision.js?v=13"></script>
+  <script src="js/blocks.js?v=13"></script>
+  <script src="js/app.js?v=13"></script>
 </body>
 </html>
