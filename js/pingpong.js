@@ -343,7 +343,10 @@
         let known = false;
         if (!device && !o.showAll && !this._skipKnown) { device = await this._knownBleDevice(hasGroup ? 'PINGPONG.' + this.groupId + '.' : 'PINGPONG'); known = !!device; }
         this._skipKnown = false;
-        if (!device) device = await navigator.bluetooth.requestDevice(opts);
+        if (!device) {
+          this._emit('status', { step: 'choose', prefix: hasGroup ? 'PINGPONG.' + this.groupId : 'PINGPONG' });
+          device = await navigator.bluetooth.requestDevice(opts);
+        }
         this.lastDevice = device;
         this.lastMode = 'ble';
         this.link = new BleLink(device, onData, onClose);

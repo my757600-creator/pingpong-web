@@ -206,7 +206,11 @@
 
   bot.addEventListener('status', (e) => {
     const d = e.detail;
-    if (d.step === 'press') {
+    if (d.step === 'choose') {
+      $('#pgCubes').innerHTML = '';
+      showProgress('블루투스 창에서 내 큐브를 골라요', `목록에 나온 ${d.prefix}… 를 누르고 [페어링]을 눌러 주세요`,
+        '목록에는 <b>내 그룹 큐브만</b> 보여요. 아무것도 안 보이면 큐브 전원을 켜 주세요.');
+    } else if (d.step === 'press') {
       drawCubes(0, bot.count);
       showProgress('큐브 연결', (bot.groupId !== '00' ? `그룹 ${bot.groupId} · ` : '') + '1번째 큐브의 노란 버튼을 두 번 눌러 주세요',
         `큐브 전원이 켜져 있어야 해요. 그룹 ID: <b>${bot.groupId}</b><br>여러 번 눌러도 안 되면 큐브를 껐다 켜 보세요.`);
@@ -246,7 +250,6 @@
   }
   { const cb = $('#safeStop'); let v = true; try { v = localStorage.getItem('pingpong-web-safestop') !== '0'; } catch (e) {}
     bot.safeStop = v; if (cb) { cb.checked = v; cb.onchange = () => { bot.safeStop = cb.checked; try { localStorage.setItem('pingpong-web-safestop', cb.checked ? '1' : '0'); } catch (e) {} toast(cb.checked ? '안전 모드 켬: 연결이 끊기면 1초 안에 멈춰요' : '안전 모드 끔'); }; } }
-  { const st = $('#skipState'); if (st) st.textContent = PingPong.canSkipChooser() ? '설정됨 ✓ (두 번째 연결부터 목록 창 없음)' : '아직 설정 안 됨 (목록 창이 떠요)'; }
   $('#btnUSB').onclick = (ev) => doConnect('usb', ev.shiftKey);
   $('#btnBLE').onclick = (ev) => doConnect('ble', ev.shiftKey);
 
