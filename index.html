@@ -8,14 +8,14 @@
   <link rel="manifest" href="manifest.json">
   <script>
     // 새 버전이 올라오면 저장된 옛 화면 대신 새 화면으로 자동으로 바꿈 (깃허브 페이지는 10분까지 옛 파일을 보여줄 수 있음)
-    window.PP_VERSION = '13';
+    window.PP_VERSION = '14';
     document.addEventListener('DOMContentLoaded', () => { const t = document.getElementById('verTag'); if (t) t.textContent = 'v' + window.PP_VERSION; });
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
       if (j.v !== window.PP_VERSION && !location.search.includes('r=' + j.v)) location.replace(location.pathname + '?r=' + j.v + location.hash);
     }).catch(() => {});
   </script>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=13">
+  <link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body>
   <header class="topbar">
@@ -216,12 +216,13 @@
     <div class="modalbox">
       <div class="lostic">📡</div>
       <h3>핑퐁 연결이 끊어졌어요</h3>
-      <p>아래를 확인하고 <b>[다시 연결]</b>을 눌러 주세요.</p>
+      <p>내 그룹 큐브에 <b>자동으로 다시 연결</b>하고 있어요. 안 되면 아래를 확인하고 <b>[다시 연결]</b>을 눌러 주세요.</p>
       <ul class="lostlist">
         <li>큐브 전원이 꺼지지 않았나요? (배터리 부족이면 충전)</li>
         <li>노트북과 로봇이 너무 멀어지지 않았나요?</li>
         <li>큐브가 여러 개면 <b>모든 큐브</b>가 켜져 있나요?</li>
       </ul>
+      <div class="lostauto hidden" id="lostAuto"><span class="spin"></span><span id="lostAutoText">자동으로 다시 연결하는 중…</span></div>
       <p class="hint" id="lostHint"></p>
       <div class="modalbtns">
         <button class="btn run" id="lostReconnect">다시 연결</button>
@@ -260,10 +261,10 @@
   <script src="lib/blockly/javascript_compressed.js"></script>
   <script src="lib/blockly/python_compressed.js"></script>
   <script src="lib/blockly/msg/ko.js"></script>
-  <script src="js/pingpong.js?v=13"></script>
-  <script src="js/show.js?v=13"></script>
-  <script src="js/vision.js?v=13"></script>
-  <script src="js/blocks.js?v=13"></script>
-  <script src="js/app.js?v=13"></script>
+  <script src="js/pingpong.js?v=14"></script>
+  <script src="js/show.js?v=14"></script>
+  <script src="js/vision.js?v=14"></script>
+  <script src="js/blocks.js?v=14"></script>
+  <script src="js/app.js?v=14"></script>
 </body>
 </html>

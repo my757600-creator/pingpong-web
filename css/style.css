@@ -244,3 +244,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .cambox video { transform: scaleX(-1); }
 .camlabel { position: absolute; left: 8px; bottom: 8px; background: #000a; color: #fff; padding: 3px 10px; border-radius: 99px; font-size: 14px; font-weight: 700; }
 .camclose { position: absolute; right: 6px; top: 6px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: #000a; color: #fff; cursor: pointer; }
+
+.lostauto { display:flex; align-items:center; justify-content:center; gap:10px; margin:12px 0 4px; padding:10px 14px; border-radius:10px; background:#eaf3ff; color:#1f5fa8; font-weight:700; font-size:14px; }
+.lostauto.hidden { display:none; }
+.lostauto .spin { width:16px; height:16px; border:3px solid #9cc3f0; border-top-color:#1f5fa8; border-radius:50%; animation:ppspin .8s linear infinite; }
+@keyframes ppspin { to { transform:rotate(360deg); } }

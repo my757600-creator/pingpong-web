@@ -145,7 +145,7 @@
   /* ---------------- 연결 ---------------- */
   const btnConnect = $('#btnConnect');
   let userClosing = false;   // 사용자가 직접 끊은 경우에는 끊김 안내창을 띄우지 않음
-  const closeByUser = async () => { userClosing = true; try { await bot.disconnect(true); } finally { setTimeout(() => { userClosing = false; }, 300); } };
+  const closeByUser = async () => { try { stopAutoReconnect(); } catch (e) {} userClosing = true; try { await bot.disconnect(true); } finally { setTimeout(() => { userClosing = false; }, 300); } };
   if (!PingPong.canUSB() && !PingPong.canBLE()) $('#unsupported').classList.remove('hidden');
   if (!PingPong.canUSB()) { $('#btnUSB').disabled = true; $('#btnUSB small').textContent = '이 브라우저는 USB 동글을 지원하지 않아요 (PC 크롬·엣지·웨일 필요)'; }
   if (!PingPong.canBLE()) { $('#btnBLE').disabled = true; $('#btnBLE small').textContent = '이 브라우저는 블루투스를 지원하지 않아요'; }
@@ -191,6 +191,7 @@
 
   // 진행 창
   function showProgress(title, text, hint) {
+    $('#lostModal').classList.add('hidden');
     $('#progressModal').classList.remove('hidden');
     $('#pgTitle').textContent = title;
     $('#pgText').textContent = text || '';
@@ -219,11 +220,17 @@
         (bot.info.robot ? '<br><b>왼쪽 바퀴 큐브를 먼저</b> 연결하세요.' : ''));
     } else {
       $('#pgCubes').innerHTML = '';
-      showProgress('연결 중…', d.text, '');
+      if (autoRe.on) {
+        const gid = bot.groupId && bot.groupId !== '00' ? `그룹 ${bot.groupId} ` : '';
+        showProgress('🔄 자동으로 다시 연결하는 중', `${gid}큐브를 찾고 있어요 (${autoRe.tries}/${AUTO_MAX})`,
+          '큐브 전원이 켜져 있는지 확인해 주세요. 그대로 기다리면 다시 연결돼요.');
+      } else showProgress('연결 중…', d.text, '');
     }
   });
 
   async function doConnect(mode, showAll) {
+    try { stopAutoReconnect(); } catch (e) {}
+    $('#lostModal').classList.add('hidden');
     $('#connectModal').classList.add('hidden');
     btnConnect.classList.add('busy');
     $('#connectLabel').textContent = '연결 중…';
@@ -260,14 +267,59 @@
     toast('연결됐어요! 블록을 붙이고 [▶ 실행]을 누르세요');
   });
 
+  /* ---- 블루투스가 끊기면 내 그룹 큐브로 자동 재연결 ---- */
+  let autoRe = { on: false, timer: null, tries: 0 };
+  const AUTO_MAX = 12, AUTO_GAP = 3000;          // 3초마다, 최대 12번(약 40초~1분)
+  function stopAutoReconnect(msg) {
+    autoRe.on = false; clearTimeout(autoRe.timer); autoRe.timer = null;
+    $('#lostAuto').classList.add('hidden');
+    if (msg) $('#lostHint').textContent = msg;
+  }
+  function startAutoReconnect() {
+    if (!(bot.lastMode === 'ble' && bot.canReconnect())) return false;
+    autoRe = { on: true, timer: null, tries: 0 };
+    $('#lostAuto').classList.remove('hidden');
+    const gid = bot.groupId && bot.groupId !== '00' ? `그룹 ${bot.groupId} ` : '';
+    const tick = async () => {
+      if (!autoRe.on) return;
+      if (bot.connected) { stopAutoReconnect(); return; }
+      autoRe.tries++;
+      $('#lostAutoText').textContent = `${gid}큐브에 자동으로 다시 연결하는 중… (${autoRe.tries}/${AUTO_MAX})`;
+      btnConnect.classList.add('busy');
+      $('#connectLabel').textContent = '자동 재연결 중…';
+      try {
+        await bot.reconnect();
+        stopAutoReconnect();
+        $('#lostModal').classList.add('hidden');
+        toast(`${gid}큐브에 다시 연결됐어요!`);
+        return;
+      } catch (e) {
+        btnConnect.classList.remove('busy'); setConnectLabel();
+        if (!autoRe.on) return;
+        if (e && e.message === '연결을 취소했어요') { stopAutoReconnect(''); return; }
+        if (autoRe.tries >= AUTO_MAX) {
+          stopAutoReconnect('자동 재연결이 안 됐어요. 큐브 전원을 확인하고 [다시 연결]을 눌러 주세요.');
+          $('#lostModal').classList.remove('hidden');
+          return;
+        }
+        // 큐브 버튼 안내 창이 떠 있다가 실패하면 끊김 창을 다시 보여 줌
+        if ($('#progressModal').classList.contains('hidden')) $('#lostModal').classList.remove('hidden');
+        autoRe.timer = setTimeout(tick, AUTO_GAP);
+      }
+    };
+    autoRe.timer = setTimeout(tick, 800);
+    return true;
+  }
+
   bot.addEventListener('disconnect', () => {
     const wasConnecting = !$('#progressModal').classList.contains('hidden');
-    if (!userClosing && !wasConnecting) {
+    if (!userClosing && !wasConnecting && !autoRe.on) {
       try { PPShow.stopMusic(); } catch (e) {}
       $('#lostHint').textContent = bot.canReconnect()
-        ? (bot.count > 1 ? '다시 연결하면 큐브 노란 버튼을 순서대로 두 번씩 눌러야 해요.' : '[다시 연결]을 누르면 목록 없이 같은 큐브에 바로 붙어요.')
+        ? (bot.count > 1 ? '다시 연결할 때 큐브 노란 버튼을 순서대로 두 번씩 눌러야 할 수 있어요.' : '')
         : '';
       $('#lostModal').classList.remove('hidden');
+      startAutoReconnect();
     }
     hideProgress();
     btnConnect.classList.remove('on', 'busy');
@@ -278,8 +330,9 @@
   });
   $('#btnFind').onclick = () => bot.findMe();
   bot.addEventListener('nomusic', (e) => toast(`이 노트북에 ${e.detail.name} 음악이 없어서 로봇만 춤춰요. [공연] 탭에서 음악 파일을 넣어 주세요`, true));
-  $('#lostClose').onclick = () => $('#lostModal').classList.add('hidden');
+  $('#lostClose').onclick = () => { stopAutoReconnect(); $('#lostModal').classList.add('hidden'); };
   $('#lostReconnect').onclick = async () => {
+    stopAutoReconnect();
     $('#lostModal').classList.add('hidden');
     if (!bot.canReconnect()) { openConnect(); return; }
     btnConnect.classList.add('busy');
