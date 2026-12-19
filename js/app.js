@@ -478,13 +478,6 @@
     b.onclick = () => runShow(b, () => bot.drawShape(id));
     $('#shapeBtns').appendChild(b);
   }
-  for (const [id, so] of Object.entries(PPShow.SONGS)) {
-    const b = document.createElement('button');
-    b.className = 'dancebtn';
-    b.innerHTML = `<span class="disc" style="background:${so.color}">♪</span><span><b>${so.name}</b><small>${so.desc}</small></span>`;
-    b.onclick = () => runShow(b, () => bot.dance(id, danceOpts()));
-    $('#danceBtns').appendChild(b);
-  }
   // 핑퐁앱 군무곡
   const danceOpts = () => ({
     sync: $('#chkSync').checked,

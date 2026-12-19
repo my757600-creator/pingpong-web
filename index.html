@@ -8,14 +8,14 @@
   <link rel="manifest" href="manifest.json">
   <script>
     // 새 버전이 올라오면 저장된 옛 화면 대신 새 화면으로 자동으로 바꿈 (깃허브 페이지는 10분까지 옛 파일을 보여줄 수 있음)
-    window.PP_VERSION = '17';
+    window.PP_VERSION = '18';
     document.addEventListener('DOMContentLoaded', () => { const t = document.getElementById('verTag'); if (t) t.textContent = 'v' + window.PP_VERSION; });
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
       if (j.v !== window.PP_VERSION && !location.search.includes('r=' + j.v)) location.replace(location.pathname + '?r=' + j.v + location.hash);
     }).catch(() => {});
   </script>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=17">
+  <link rel="stylesheet" href="css/style.css?v=18">
 </head>
 <body>
   <header class="topbar">
@@ -100,8 +100,6 @@
         <div id="shapeBtns" class="showgrid five"></div>
         <h4>핑퐁 군무 (핑퐁앱 음악)</h4>
         <div id="appDanceBtns" class="showlist"></div>
-        <h4>기본 음악</h4>
-        <div id="danceBtns" class="showlist"></div>
         <label class="check strong"><input type="checkbox" id="chkSync"> 다 같이 시작 <span class="hint inline">— 시계의 10초 정각에 맞춰 시작해서 여러 대가 함께 군무를 춰요</span></label>
         <p class="countdown hidden" id="countdown"></p>
         <button class="btn stop wide" id="btnShowStop">■ 멈추기</button>
@@ -262,10 +260,10 @@
   <script src="lib/blockly/javascript_compressed.js"></script>
   <script src="lib/blockly/python_compressed.js"></script>
   <script src="lib/blockly/msg/ko.js"></script>
-  <script src="js/pingpong.js?v=17"></script>
-  <script src="js/show.js?v=17"></script>
-  <script src="js/vision.js?v=17"></script>
-  <script src="js/blocks.js?v=17"></script>
-  <script src="js/app.js?v=17"></script>
+  <script src="js/pingpong.js?v=18"></script>
+  <script src="js/show.js?v=18"></script>
+  <script src="js/vision.js?v=18"></script>
+  <script src="js/blocks.js?v=18"></script>
+  <script src="js/app.js?v=18"></script>
 </body>
 </html>
